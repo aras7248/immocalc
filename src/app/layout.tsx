@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import WebChoice from "./WebChoice";
 import type { Metadata, Viewport } from "next";
 import { Inter, Outfit } from "next/font/google";
 import "./globals.css";
@@ -59,6 +61,7 @@ export default function RootLayout({
             {children}
           </AuthProvider>
         </ThemeProvider>
+        {process.env.MARKETING_MONKEY_SITE_TOKEN ? <Suspense fallback={null}><WebChoice /></Suspense> : null}
       </body>
     </html>
   );

@@ -5,3 +5,8 @@
 .box summary,.box a{cursor:pointer;text-decoration:underline;color:#15584c;font-size:13px}
 .toggle{font:12px system-ui,sans-serif;padding:6px 10px}.box button:hover{background:#0b453b}
 @media print{.toggle,.box{display:none}}
+
+.box label{display:block;color:#193936;font:600 14px/1.45 system-ui,sans-serif;margin:12px 0 6px}
+.box input[type=checkbox]{appearance:auto;width:17px;height:17px;vertical-align:middle;accent-color:#15584c;margin:0 6px 0 0}
+.box button:disabled{opacity:.5;cursor:default}.box details{margin-top:14px}.box p{overflow-wrap:anywhere;font-size:13px}
+.box select{background:#fff;color:#183531;padding:4px;border:1px solid #aebfba;border-radius:4px}

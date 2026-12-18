@@ -19,6 +19,7 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
+  verification: { google: "TqhrbhR5DOlnyVolo9QclC0ogmExMmgWzNQ6-qhQ-ec" },
   title: "ImmoCalc | Immobilienanalyse",
   description: "Eigenständige App für Immobilienkalkulation, Deal-Analyse und Wertermittlung.",
   manifest: "/manifest.json",

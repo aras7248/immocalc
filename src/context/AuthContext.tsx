@@ -5,6 +5,11 @@ import { User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { useRouter, usePathname } from 'next/navigation';
 
+// Nur lokale Entwicklung: Oberfläche ohne Anmeldung ansehen (Stilprobe für Design-Abnahmen).
+// Es wird kein Konto geladen und nichts gespeichert; im Produktiv-Build ist der Schalter wirkungslos.
+const DESIGN_PREVIEW =
+  process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_IMMOCALC_DESIGN_PREVIEW === '1';
+
 interface AuthContextType {
   user: User | null;
   loading: boolean;
@@ -33,7 +38,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       } else {
         setUser(null);
         // Force redirect to login if not already there
-        if (pathname !== '/login') {
+        if (!DESIGN_PREVIEW && pathname !== '/login') {
           router.replace('/login');
         }
       }
@@ -52,7 +57,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           }
         } else {
           setUser(null);
-          if (pathname !== '/login') {
+          if (!DESIGN_PREVIEW && pathname !== '/login') {
             router.replace('/login');
           }
         }

@@ -1,5 +1,6 @@
 "use client";
 
+import { IconFolderSearch } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MAX_EXPOSE_FILE_MB } from '@/lib/exposeFileLimits';
@@ -127,9 +128,8 @@ export function ExposeFolderImport({ busy, onImport }: { busy: boolean; onImport
   };
 
   return <>
-    <button type="button" className={`icon-button local-inbox-action${active ? ' icon-button--active' : ''}`} onClick={() => { setCanWatch(typeof (window as PickerWindow).showDirectoryPicker === 'function'); setOpen(true); }} aria-label="Exposé-Ordner auswählen" aria-pressed={active}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
-      <span>PDF-Ablage{active ? ' ●' : ''}</span>
+    <button type="button" className={`ic-btn ic-btn--ghost ic-btn--icon${active ? ' is-active' : ''}`} onClick={() => { setCanWatch(typeof (window as PickerWindow).showDirectoryPicker === 'function'); setOpen(true); }} title={active ? 'Exposé-Ordner: Überwachung aktiv' : 'Exposé-Ordner auswählen'} aria-label={active ? 'Exposé-Ordner, Überwachung aktiv' : 'Exposé-Ordner auswählen'} aria-haspopup="dialog">
+      <IconFolderSearch size={18} stroke={1.75} aria-hidden="true" />
     </button>
     <input hidden type="file" multiple ref={element => { input.current = element; if (element) element.setAttribute('webkitdirectory', ''); }} onChange={event => {
       const files = Array.from(event.target.files || []);
@@ -144,19 +144,19 @@ export function ExposeFolderImport({ busy, onImport }: { busy: boolean; onImport
       enqueue(files);
       event.target.value = '';
     }} />
-    {open && createPortal(<div className="dialog-backdrop"><section className="glass-panel scan-dialog local-inbox-dialog" role="dialog" aria-modal="true" aria-labelledby="expose-folder-title" onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+    {open && createPortal(<div className="ic-overlay"><section className="ic-dialog ic-folder" role="dialog" aria-modal="true" aria-labelledby="expose-folder-title" onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
       <h2 id="expose-folder-title">Exposé-Ordner</h2>
       <p>Wähle deinen Exposé-Ordner. Unterstützt werden PDF, DOCX, TXT und HTML. Die Dokumente werden auf deinem Gerät ausgelesen. Pro Datei sind maximal {MAX_EXPOSE_FILE_MB} MB möglich. Erkannte Werte übernimmst du erst nach Prüfung.</p>
-      <code className="local-inbox-dialog__path">{directoryName}</code>
-      <p className="local-inbox-dialog__hint">{canWatch ? 'Der automatische Import prüft die Dateien direkt im gewählten Ordner alle fünf Sekunden, solange diese Seite geöffnet bleibt. Nach Neuladen bitte erneut auswählen.' : 'Dieser Browser unterstützt keine laufende Ordnerüberwachung. Wähle den Ordner erneut aus, um neue oder geänderte Exposés einzulesen. Bereits erkannte Dateiversionen werden in dieser Sitzung übersprungen.'} Unterordner werden bei der einmaligen Auswahl ebenfalls eingelesen.</p>
+      <code className="ic-folder__path">{directoryName}</code>
+      <p className="ic-dialog__note">{canWatch ? 'Der automatische Import prüft die Dateien direkt im gewählten Ordner alle fünf Sekunden, solange diese Seite geöffnet bleibt. Nach Neuladen bitte erneut auswählen.' : 'Dieser Browser unterstützt keine laufende Ordnerüberwachung. Wähle den Ordner erneut aus, um neue oder geänderte Exposés einzulesen. Bereits erkannte Dateiversionen werden in dieser Sitzung übersprungen.'} Unterordner werden bei der einmaligen Auswahl ebenfalls eingelesen.</p>
       <p role="status">{loading ? 'Exposé wird ausgewertet …' : message}{active ? ' · Ordnerüberwachung aktiv' : ''}{queue.length ? ` · ${queue.length} Datei(en) ausstehend` : ''}</p>
-      {failures.length > 0 && <div role="alert"><strong>Nicht importierte Dateien</strong><ul>{failures.map((failure, index) => <li key={index}>{failure.file.name}: {failure.error}</li>)}</ul><button type="button" className="dialog-button dialog-button--secondary" disabled={loading || busy} onClick={() => { setQueue(previous => [...previous, ...failures.map(failure => failure.file)]); setFailures([]); }}>Fehlgeschlagene Dateien erneut versuchen</button></div>}
-      <div className="dialog-actions" style={{ flexWrap: 'wrap' }}>
-        <button type="button" className="dialog-button dialog-button--secondary" onClick={() => setOpen(false)} autoFocus>Schließen</button>
-        <button type="button" className="dialog-button dialog-button--primary" disabled={loading || busy} onClick={() => void chooseFolder()}>{canWatch ? 'Ordner auswählen' : 'Ordner auswählen und einlesen'}</button>
-        {canWatch && <button type="button" className="dialog-button dialog-button--secondary" disabled={loading || busy} onClick={() => input.current?.click()}>Ordner einmalig einlesen</button>}
-        {canWatch && hasDirectory && !active && <button type="button" className="dialog-button dialog-button--primary" onClick={() => setActive(true)}>Automatisch importieren</button>}
-        {(active || queue.length > 0) && <button type="button" className="dialog-button dialog-button--secondary" onClick={pause}>Import pausieren</button>}
+      {failures.length > 0 && <div role="alert"><strong>Nicht importierte Dateien</strong><ul>{failures.map((failure, index) => <li key={index}>{failure.file.name}: {failure.error}</li>)}</ul><button type="button" className="ic-btn ic-btn--secondary" disabled={loading || busy} onClick={() => { setQueue(previous => [...previous, ...failures.map(failure => failure.file)]); setFailures([]); }}>Fehlgeschlagene Dateien erneut versuchen</button></div>}
+      <div className="ic-dialog__actions ic-folder__actions">
+        <button type="button" className="ic-btn ic-btn--secondary" onClick={() => setOpen(false)} autoFocus>Schließen</button>
+        <button type="button" className="ic-btn ic-btn--primary" disabled={loading || busy} onClick={() => void chooseFolder()}>{canWatch ? 'Ordner auswählen' : 'Ordner auswählen und einlesen'}</button>
+        {canWatch && <button type="button" className="ic-btn ic-btn--secondary" disabled={loading || busy} onClick={() => input.current?.click()}>Ordner einmalig einlesen</button>}
+        {canWatch && hasDirectory && !active && <button type="button" className="ic-btn ic-btn--primary" onClick={() => setActive(true)}>Automatisch importieren</button>}
+        {(active || queue.length > 0) && <button type="button" className="ic-btn ic-btn--secondary" onClick={pause}>Import pausieren</button>}
       </div>
     </section></div>, document.body)}
   </>;

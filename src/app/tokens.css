@@ -1,0 +1,217 @@
+/*
+ * ImmoCalc – zentrale Design-Tokens (Design-Leitfaden 1.1, Bereich B).
+ *
+ * Verwandtschaft zu ImmoCow: gleiche Graphit-Palette, Inter, Radien, Schatten, Bewegung.
+ * Eigenes Erkennungsmerkmal von ImmoCalc: Kobaltblau als Farbtupfer (ImmoCow: Orange)
+ * und die „Messlatte“ (Skala mit Teilstrichen, siehe immocalc.css).
+ *
+ * Regeln: Farben nur in OKLCH, Rahmen halbtransparent, keine Hex-Werte in Komponenten.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Flächen */
+  --ic-bg: oklch(97% 0.001 286);
+  --ic-surface: oklch(100% 0 0);
+  --ic-surface-2: oklch(95.5% 0.002 286);
+  --ic-surface-3: oklch(100% 0 0);
+  --ic-glass: oklch(100% 0 0 / 0.78);
+
+  /* Rahmen (halbtransparent) */
+  --ic-border: rgb(0 0 0 / 0.09);
+  --ic-border-strong: rgb(0 0 0 / 0.14);
+  --ic-border-control: oklch(62% 0.004 286);
+
+  /* Text */
+  --ic-text: oklch(20% 0.004 286);
+  --ic-text-2: oklch(41% 0.005 286);
+  --ic-text-3: oklch(51% 0.005 286);
+
+  /* Akzent Graphit (Hauptaktionen) */
+  --ic-accent: oklch(24% 0.004 286);
+  --ic-accent-hover: oklch(35% 0.005 286);
+  --ic-on-accent: oklch(100% 0 0);
+
+  /* Farbtupfer ImmoCalc: Kobaltblau */
+  --ic-highlight: oklch(52% 0.17 258);
+  --ic-highlight-strong: oklch(45% 0.17 258);
+  --ic-highlight-soft: oklch(96% 0.022 258);
+  --ic-highlight-border: oklch(52% 0.17 258 / 0.32);
+  --ic-on-highlight: oklch(100% 0 0);
+  --ic-brand-dot: oklch(66% 0.16 258);
+
+  /* Status */
+  --ic-success: oklch(45% 0.108 151);
+  --ic-success-soft: oklch(95.5% 0.035 151);
+  --ic-warning: oklch(51% 0.123 58);
+  --ic-warning-soft: oklch(96% 0.04 80);
+  --ic-danger: oklch(51% 0.19 28);
+  --ic-danger-soft: oklch(96% 0.025 28);
+
+  /* Diagrammfarben (gleiche Helligkeit je Rolle) */
+  --ic-chart-costs: oklch(72% 0.13 75);
+  --ic-chart-interest: oklch(62% 0.16 28);
+  --ic-chart-repayment: oklch(58% 0.15 258);
+  --ic-chart-cashflow: oklch(62% 0.13 151);
+
+  /* Schatten */
+  --ic-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
+  --ic-shadow-md: 0 4px 16px -4px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.04);
+  --ic-shadow-lg: 0 18px 48px -12px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.06);
+  --ic-edge: inset 0 0 0 0 transparent;
+
+  /* Radien */
+  --ic-radius-sm: 8px;
+  --ic-radius-md: 12px;
+  --ic-radius-lg: 16px;
+  --ic-radius-xl: 24px;
+  --ic-radius-full: 999px;
+
+  /* Abstände (4/8-Raster) */
+  --ic-space-1: 4px;
+  --ic-space-2: 8px;
+  --ic-space-3: 12px;
+  --ic-space-4: 16px;
+  --ic-space-5: 24px;
+  --ic-space-6: 32px;
+  --ic-space-7: 48px;
+  --ic-space-8: 64px;
+
+  /* Maße */
+  --ic-content-max: 1152px;
+  --ic-header-h: 56px;
+  --ic-field-h: 44px;
+  --ic-tabbar-h: 60px;
+
+  /* Schrift: nur Inter, sechs Stufen */
+  --ic-font: var(--font-inter), Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --ic-display: 700 2rem/2.5rem var(--ic-font);
+  --ic-title: 650 1.5rem/2rem var(--ic-font);
+  --ic-headline: 600 1.125rem/1.625rem var(--ic-font);
+  --ic-body: 400 0.9375rem/1.375rem var(--ic-font);
+  --ic-label: 500 0.8125rem/1.125rem var(--ic-font);
+  --ic-caption: 500 0.75rem/1rem var(--ic-font);
+
+  /* Bewegung */
+  --ic-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ic-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ic-fast: 120ms;
+  --ic-base: 180ms;
+  --ic-slow: 240ms;
+
+  /* Sichere Bereiche */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* Dunkelmodus: Tiefe durch hellere Flächen, kein reines Schwarz */
+.dark {
+  color-scheme: dark;
+
+  --ic-bg: oklch(14% 0.002 286);
+  --ic-surface: oklch(19% 0.003 286);
+  --ic-surface-2: oklch(24% 0.003 286);
+  --ic-surface-3: oklch(27% 0.004 286);
+  --ic-glass: oklch(19% 0.003 286 / 0.78);
+
+  --ic-border: rgb(255 255 255 / 0.1);
+  --ic-border-strong: rgb(255 255 255 / 0.16);
+  --ic-border-control: oklch(59% 0.004 286);
+
+  --ic-text: oklch(97% 0.001 286);
+  --ic-text-2: oklch(75% 0.004 286);
+  --ic-text-3: oklch(64% 0.004 286);
+
+  --ic-accent: oklch(94% 0.001 286);
+  --ic-accent-hover: oklch(100% 0 0);
+  --ic-on-accent: oklch(18% 0.003 286);
+
+  --ic-highlight: oklch(76% 0.115 258);
+  --ic-highlight-strong: oklch(84% 0.08 258);
+  --ic-highlight-soft: oklch(24.5% 0.035 258);
+  --ic-highlight-border: oklch(76% 0.115 258 / 0.36);
+  --ic-on-highlight: oklch(18% 0.02 258);
+  --ic-brand-dot: oklch(52% 0.17 258);
+
+  --ic-success: oklch(80% 0.11 152);
+  --ic-success-soft: oklch(27% 0.04 152);
+  --ic-warning: oklch(81% 0.124 74);
+  --ic-warning-soft: oklch(28% 0.04 74);
+  --ic-danger: oklch(74% 0.127 26);
+  --ic-danger-soft: oklch(28% 0.045 26);
+
+  --ic-chart-costs: oklch(78% 0.12 75);
+  --ic-chart-interest: oklch(70% 0.13 28);
+  --ic-chart-repayment: oklch(70% 0.12 258);
+  --ic-chart-cashflow: oklch(74% 0.12 152);
+
+  --ic-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --ic-shadow-md: 0 6px 20px -6px rgb(0 0 0 / 0.5);
+  --ic-shadow-lg: 0 22px 56px -14px rgb(0 0 0 / 0.7);
+  --ic-edge: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+/*
+ * Brücke: ältere Variablennamen zeigen auf die neuen Tokens,
+ * damit noch nicht umgebaute Bereiche dieselbe Palette nutzen.
+ */
+:root,
+.dark {
+  --bg-primary: var(--ic-bg);
+  --bg-secondary: var(--ic-surface-2);
+  --card-bg: var(--ic-surface);
+  --text-primary: var(--ic-text);
+  --text-secondary: var(--ic-text-2);
+  --accent: var(--ic-highlight);
+  --accent-strong: var(--ic-highlight-strong);
+  --accent-text: var(--ic-on-highlight);
+  --border: var(--ic-border);
+  --card-shadow: var(--ic-shadow-sm);
+  --glass-bg: var(--ic-surface);
+  --glass-border: var(--ic-border);
+  --glass-shadow: var(--ic-shadow-sm);
+
+  --success: var(--ic-success);
+  --success-strong: var(--ic-success);
+  --warning: var(--ic-warning);
+  --error: var(--ic-danger);
+  --error-strong: var(--ic-danger);
+
+  --radius-sm: var(--ic-radius-sm);
+  --radius-md: var(--ic-radius-md);
+  --radius-lg: var(--ic-radius-md);
+  --radius-xl: var(--ic-radius-lg);
+  --radius-2xl: var(--ic-radius-xl);
+  --radius-full: var(--ic-radius-full);
+  --radius-card: var(--ic-radius-lg);
+  --radius-input: var(--ic-radius-md);
+  --radius-pill: var(--ic-radius-full);
+
+  --bg-color: var(--ic-bg);
+  --bg-gradient: none;
+  --bg-surface: var(--ic-surface);
+  --text-main: var(--ic-text);
+  --text-muted: var(--ic-text-2);
+  --accent-color: var(--ic-highlight);
+  --accent-color-light: var(--ic-highlight-soft);
+  --accent-secondary: var(--ic-highlight-strong);
+  --accent-gradient: linear-gradient(in oklch 135deg, var(--ic-accent), var(--ic-accent-hover));
+
+  --input-required-bg: var(--ic-highlight-soft);
+  --input-required-border: var(--ic-highlight-border);
+  --input-required-text: var(--ic-text);
+  --input-optional-bg: var(--ic-surface);
+  --input-optional-border: var(--ic-border-strong);
+  --input-optional-text: var(--ic-text);
+  --output-calc-bg: var(--ic-surface-2);
+  --output-calc-border: var(--ic-border);
+  --output-calc-text: var(--ic-text);
+  --output-calc-shadow: none;
+
+  --success-color: var(--ic-success);
+  --danger-color: var(--ic-danger);
+  --warning-color: var(--ic-warning);
+}

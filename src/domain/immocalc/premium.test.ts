@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  calculatePremiumDebtSchedule,
   calculatePremiumInvestment,
   canCreatePremiumProject,
   createPremiumAnalysisEnvelope,
   getPremiumProjectLimit,
   hasPremiumAccess,
 } from "./premium.ts";
+import { corporateTaxPercent } from "./tax.ts";
 
 function closeTo(actual: number, expected: number, epsilon = 1e-8): void {
   assert.ok(
@@ -206,4 +208,231 @@ test("each loan pays interest only for its own grace period", () => {
   closeTo(result.projection[1].interest, 869_000 * 0.04 + 3_000);
   closeTo(result.projection[2].repayment,
     (869_000 * 0.055 - (869_000 * 0.985 - 1_200) * 0.04) + 1_200 + 2_000);
+});
+
+const paderbornTax = {
+  structure: "private" as const,
+  incomeTaxPercent: 42,
+  churchTaxPercent: 0,
+  buildingSharePercent: 80,
+  yearBuilt: 1990,
+};
+
+test("without tax settings the after-tax figures equal the pre-tax figures", () => {
+  const result = calculatePremiumInvestment(paderbornInput);
+
+  assert.equal(result.taxApplied, false);
+  assert.equal(result.annualTaxYearOne, 0);
+  assert.equal(result.monthlyCashFlowAfterTax, result.monthlyCashFlow);
+  assert.equal(result.cumulativeCashFlowAfterTax, result.cumulativeCashFlow);
+  assert.ok(result.projection.every((year) => year.tax === 0 && year.depreciation === 0));
+  assert.ok(result.projection.every((year) => year.cashFlowAfterTax === year.cashFlow));
+});
+
+test("private tax deducts costs, interest and depreciation on the building share", () => {
+  const result = calculatePremiumInvestment({ ...paderbornInput, tax: paderbornTax });
+  const [first] = result.projection;
+
+  assert.equal(result.taxApplied, true);
+  closeTo(result.depreciationBase, (969_000 + 82_365) * 0.8);
+  closeTo(first.depreciation, (969_000 + 82_365) * 0.8 * 0.02);
+  closeTo(first.taxableResult, 76_560 - 11_256 - 38_760 - first.depreciation);
+  closeTo(first.tax, first.taxableResult * 0.42);
+  closeTo(first.cashFlowAfterTax, 12_009 - first.tax);
+  closeTo(result.monthlyCashFlowAfterTax, (12_009 - first.tax) / 12);
+  closeTo(result.effectiveTaxRatePercent, 42);
+  assert.equal(result.monthlyCashFlow, 1_000.75);
+});
+
+test("reserve contributions and land value are not deductible, renovation is depreciated", () => {
+  const withReserve = calculatePremiumInvestment({
+    ...paderbornInput,
+    reserveMonthly: 500,
+    renovationCosts: 50_000,
+    tax: { ...paderbornTax, buildingSharePercent: 50 },
+  });
+  const [first] = withReserve.projection;
+
+  closeTo(withReserve.depreciationBase, (969_000 + 82_365) * 0.5 + 50_000);
+  closeTo(first.operatingCosts - 6_000, 11_256);
+  closeTo(
+    first.taxableResult,
+    first.effectiveRent - 11_256 - first.interest - first.depreciation,
+  );
+});
+
+test("a private loss lowers the tax bill while a company carries the loss forward", () => {
+  const lossInput = { ...paderbornInput, interestPercent: 7, forecastYears: 25 };
+  const privateResult = calculatePremiumInvestment({ ...lossInput, tax: paderbornTax });
+  const companyResult = calculatePremiumInvestment({
+    ...lossInput,
+    tax: { ...paderbornTax, structure: "company", firstTaxYear: 2026 },
+  });
+
+  assert.ok(privateResult.projection[0].taxableResult < 0);
+  assert.ok(privateResult.projection[0].tax < 0);
+  assert.ok(privateResult.projection[0].cashFlowAfterTax > privateResult.projection[0].cashFlow);
+
+  assert.equal(companyResult.projection[0].tax, 0);
+  assert.ok(companyResult.projection.every((year) => year.tax >= 0));
+  const firstTaxed = companyResult.projection.find((year) => year.tax > 0);
+  assert.ok(firstTaxed, "expected the company to become taxable within the forecast");
+  const lossesAndProfits = companyResult.projection
+    .slice(0, firstTaxed.year)
+    .reduce((sum, year) => sum + year.taxableResult, 0);
+  const rate = corporateTaxPercent(2025 + firstTaxed.year) * 1.055 / 100;
+  assert.ok(firstTaxed.year > 1);
+  assert.ok(lossesAndProfits < firstTaxed.taxableResult);
+  closeTo(firstTaxed.tax, lossesAndProfits * rate, 1e-6);
+});
+
+test("degressive depreciation shrinks every year and stays within the base", () => {
+  const result = calculatePremiumInvestment({
+    ...paderbornInput,
+    forecastYears: 30,
+    tax: { ...paderbornTax, depreciationMethod: "degressive" },
+  });
+
+  closeTo(result.projection[0].depreciation, result.depreciationBase * 0.05);
+  closeTo(result.projection[1].depreciation, result.depreciationBase * 0.95 * 0.05);
+  const total = result.projection.reduce((sum, year) => sum + year.depreciation, 0);
+  assert.ok(total < result.depreciationBase);
+});
+
+// Einfaches Beispiel zum Nachrechnen von Hand:
+// Kaufpreis 200.000 €, NRW: 6,5 % Grunderwerbsteuer + 2 % Notar = 17.000 € Nebenkosten
+// → Gesamtinvestition 217.000 €, Eigenkapital 57.000 €, Darlehen 160.000 €.
+// Miete 1.000 €/Monat ohne Kosten und Leerstand → 12.000 €/Jahr.
+// Darlehen 4 % Zins + 2 % Tilgung → 9.600 €/Jahr, Cashflow vor Steuern 2.400 €/Jahr.
+// AfA: 217.000 € × 80 % Gebäudeanteil × 2 % = 3.472 €/Jahr.
+const simpleSaleInput = {
+  purchasePrice: 200_000,
+  livingArea: 80,
+  monthlyRent: 1_000,
+  federalState: "NRW",
+  notaryPercent: 2,
+  brokerPercent: 0,
+  hasBroker: false,
+  maintenancePerSqmMonthly: 0,
+  managementMonthly: 0,
+  reserveMonthly: 0,
+  vacancyPercent: 0,
+  renovationCosts: 0,
+  otherInitialCosts: 0,
+  costBufferPercent: 0,
+  equityAmount: 57_000,
+  interestPercent: 4,
+  repaymentPercent: 2,
+  fixedInterestYears: 30,
+  followUpInterestPercent: 4,
+  specialRepaymentAnnual: 0,
+  rentGrowthPercent: 0,
+  costGrowthPercent: 0,
+  valueGrowthPercent: 2,
+  exitCostPercent: 3,
+  forecastYears: 9,
+};
+
+test("a private sale after nine years is taxed on price gain plus deducted depreciation", () => {
+  const result = calculatePremiumInvestment({ ...simpleSaleInput, tax: paderbornTax });
+
+  // Verkaufspreis 200.000 × 1,02^9 = 239.018,51 €, Verkaufskosten 3 % = 7.170,56 €.
+  const salePrice = 200_000 * 1.02 ** 9;
+  const saleCosts = salePrice * 0.03;
+  // Getilgt nach 9 Jahren: 3.200 × (1,04^9 − 1) / 0,04 = 33.864,94 € → Restschuld 126.135,06 €.
+  const repaid = 3_200 * (1.04 ** 9 - 1) / 0.04;
+  // Steuerlicher Restwert 217.000 − 9 × 3.472 = 185.752 € → Gewinn 46.095,96 € → 42 % = 19.360,30 €.
+  const saleTax = (salePrice - saleCosts - (217_000 - 9 * 3_472)) * 0.42;
+  closeTo(result.salePrice, 239_018.51, 0.01);
+  closeTo(result.remainingDebtAtExit, 160_000 - repaid, 1e-6);
+  closeTo(result.saleTax, saleTax, 1e-6);
+  closeTo(result.saleTax, 19_360.30, 0.01);
+
+  // Nettoerlös nach Steuer: 239.018,51 − 7.170,56 − 126.135,06 − 19.360,30 = 86.352,60 €.
+  closeTo(result.netSaleProceedsAfterTax, result.netSaleProceeds - saleTax, 1e-6);
+  closeTo(result.netSaleProceedsAfterTax, 86_352.60, 0.01);
+
+  // Laufende Steuer: Zinsen gesamt 9 × 9.600 − 33.864,94 = 52.535,06 €;
+  // steuerliches Ergebnis 108.000 − 52.535,06 − 31.248 = 24.216,94 € → 42 % = 10.171,12 €.
+  // Überschüsse nach Steuern: 21.600 − 10.171,12 = 11.428,88 €.
+  const runningTax = (9 * 12_000 - (9 * 9_600 - repaid) - 9 * 3_472) * 0.42;
+  closeTo(result.cumulativeCashFlowAfterTax, 21_600 - runningTax, 1e-6);
+
+  // Gesamtgewinn nach Steuer: 86.352,60 + 11.428,88 − 57.000 = 40.781,48 €.
+  closeTo(result.totalProfitAfterTax, 40_781.48, 0.01);
+  // Je Jahr auf das Eigenkapital: 40.781,48 / 57.000 / 9 = 7,95 %.
+  closeTo(result.equityReturnPerYearPercent, 40_781.48 / 57_000 / 9 * 100, 1e-4);
+  closeTo(result.equityReturnPerYearPercent, 7.95, 0.005);
+});
+
+test("after ten full years the private sale is tax-free, a company still pays", () => {
+  const privateResult = calculatePremiumInvestment({ ...simpleSaleInput, forecastYears: 10, tax: paderbornTax });
+  assert.equal(privateResult.saleTax, 0);
+  assert.equal(privateResult.netSaleProceedsAfterTax, privateResult.netSaleProceeds);
+
+  const companyResult = calculatePremiumInvestment({
+    ...simpleSaleInput,
+    forecastYears: 10,
+    tax: { ...paderbornTax, structure: "company", firstTaxYear: 2026 },
+  });
+  // Verkauf im 10. Jahr = 2035: 10 % × 1,055 = 10,55 %. Die GmbH macht jedes Jahr Gewinn, kein Verlustvortrag.
+  // Gewinn = 200.000 × 1,02^10 × 0,97 − (217.000 − 10 × 3.472) = 236.484,92 − 182.280 = 54.204,92 € → 5.718,62 €.
+  const gain = 200_000 * 1.02 ** 10 * 0.97 - (217_000 - 10 * 3_472);
+  closeTo(companyResult.saleTax, gain * 0.1055, 1e-6);
+  closeTo(companyResult.saleTax, 5_718.62, 0.01);
+});
+
+test("without tax settings the sale figures equal the pre-tax figures", () => {
+  const result = calculatePremiumInvestment(simpleSaleInput);
+
+  assert.equal(result.saleTax, 0);
+  assert.equal(result.netSaleProceedsAfterTax, result.netSaleProceeds);
+  assert.equal(result.totalProfitAfterTax, result.totalProfit);
+  // 70.312,90 € Gewinn / 57.000 € / 9 Jahre = 13,71 %.
+  closeTo(result.equityReturnPerYearPercent, result.totalProfit / 57_000 / 9 * 100);
+  closeTo(result.equityReturnPerYearPercent, 13.71, 0.005);
+});
+
+test("a sale below the tax book value creates no sale tax", () => {
+  const result = calculatePremiumInvestment({
+    ...simpleSaleInput,
+    valueGrowthPercent: -5,
+    forecastYears: 5,
+    tax: paderbornTax,
+  });
+
+  // 200.000 × 0,95^5 = 154.756,19 € liegt unter dem Restwert 217.000 − 5 × 3.472 = 199.640 €.
+  assert.equal(result.saleTax, 0);
+  assert.equal(result.netSaleProceedsAfterTax, result.netSaleProceeds);
+});
+
+test("sale figures stay finite for a purchase price or equity of zero", () => {
+  for (const override of [{ purchasePrice: 0 }, { monthlyRent: 0 }, { equityAmount: 0 }, { purchasePrice: 0, equityAmount: 0 }]) {
+    const result = calculatePremiumInvestment({ ...simpleSaleInput, ...override, tax: paderbornTax });
+    for (const value of [
+      result.saleTax,
+      result.netSaleProceedsAfterTax,
+      result.totalProfitAfterTax,
+      result.equityReturnPerYearPercent,
+    ]) {
+      assert.ok(Number.isFinite(value), `expected a finite value for ${JSON.stringify(override)}`);
+    }
+  }
+  // Ohne Eigenkapital gibt es keine Eigenkapitalrendite.
+  assert.equal(calculatePremiumInvestment({ ...simpleSaleInput, equityAmount: 0 }).equityReturnPerYearPercent, 0);
+});
+
+test("the debt schedule continues beyond the forecast with the same loan logic", () => {
+  const schedule = calculatePremiumDebtSchedule(simpleSaleInput, 60);
+  const result = calculatePremiumInvestment(simpleSaleInput);
+
+  assert.equal(schedule.length, 60);
+  // Jahr 1: Zins 160.000 × 4 % = 6.400 €, Tilgung 9.600 − 6.400 = 3.200 €.
+  assert.equal(schedule[0].interest, 6_400);
+  assert.equal(schedule[0].repayment, 3_200);
+  assert.equal(schedule[0].remainingDebt, 156_800);
+  result.projection.forEach((year, index) => {
+    assert.equal(schedule[index].remainingDebt, year.remainingDebt);
+    assert.equal(schedule[index].interest, year.interest);
+  });
 });

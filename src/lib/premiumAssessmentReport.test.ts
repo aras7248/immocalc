@@ -4,6 +4,10 @@ import { PDFParse } from 'pdf-parse';
 import { calculatePremiumInvestment } from '../domain/immocalc/premium.ts';
 import { createPremiumAssessmentPdf, type PremiumAssessmentReportData } from './premiumAssessmentReport.ts';
 import { extractExposeFacts } from './exposeImport.ts';
+import { summarizeFinancing } from '../domain/immocalc/financingSummary.ts';
+import { calculateSaleScenarios } from '../domain/immocalc/saleScenarios.ts';
+import { calculatePremiumSensitivity } from '../domain/immocalc/sensitivity.ts';
+import { PRIVATE_SALE_DEADLINE_NOTE } from '../domain/immocalc/tax.ts';
 
 const result = calculatePremiumInvestment({
   purchasePrice: 1295000, livingArea: 863, monthlyRent: 55000 / 12,
@@ -71,4 +75,30 @@ test('premium PDF still works without imported facts', async () => {
   const report = await readReport(base);
   assert.ok(report.text.includes('Noch keine strukturierten Exposé-Fakten hinterlegt.'));
   assert.equal(report.pages.length, 8);
+});
+
+test('premium PDF adds the tax, sale and financing page only when plus data is passed', async () => {
+  const input = {
+    ...result.input,
+    tax: { structure: 'private' as const, incomeTaxPercent: 42, churchTaxPercent: 0, buildingSharePercent: 80, yearBuilt: 1996 },
+  };
+  const taxed = calculatePremiumInvestment(input);
+  const without = await readReport({ ...base, result: taxed });
+  const withPlus = await readReport({
+    ...base,
+    result: taxed,
+    plus: {
+      saleScenarios: calculateSaleScenarios(input),
+      financing: summarizeFinancing(taxed),
+      sensitivity: calculatePremiumSensitivity(input),
+    },
+  });
+  assert.ok(withPlus.pages.length > without.pages.length);
+  const text = compact(withPlus.text);
+  assert.ok(!compact(without.text).includes('VerkaufnachHaltedauer'));
+  for (const marker of ['VerkaufnachHaltedauer', '10Jahren', '15Jahren', '20Jahren', 'steuerfrei', 'Schuldenfrei', 'Abschreibungssatz', 'Sensitivität']) {
+    assert.ok(text.includes(compact(marker)), marker);
+  }
+  assert.ok(text.includes(compact(PRIVATE_SALE_DEADLINE_NOTE)), 'Hinweis zur Zehnjahresfrist im PDF');
+  assert.ok(text.includes(compact(`Seite ${withPlus.pages.length} von ${withPlus.pages.length}`)));
 });

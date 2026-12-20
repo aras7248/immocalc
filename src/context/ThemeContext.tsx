@@ -1,5 +1,6 @@
 "use client";
 
+import { IconMoon, IconSun } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useState } from "react";
 
 type Theme = "light" | "dark";
@@ -59,13 +60,16 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   return (
     <button
       type="button"
-      className={`theme-toggle${compact ? " theme-toggle--compact" : ""}`}
+      className={`ic-btn ic-btn--ghost${compact ? " ic-btn--icon" : ""}`}
       onClick={toggleTheme}
       aria-label={`${targetTheme}modus aktivieren`}
       title={`${targetTheme}modus aktivieren`}
     >
-      <span aria-hidden="true" className="theme-toggle__indicator" />
-      <span suppressHydrationWarning className={compact ? "sr-only" : undefined}>{targetTheme}modus</span>
+      <span className="ic-swap" data-state={theme === "light" ? "a" : "b"} aria-hidden="true">
+        <IconMoon size={18} stroke={1.75} />
+        <IconSun size={18} stroke={1.75} />
+      </span>
+      {!compact && <span suppressHydrationWarning>{targetTheme}modus</span>}
     </button>
   );
 }

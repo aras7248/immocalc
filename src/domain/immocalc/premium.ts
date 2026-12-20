@@ -2,6 +2,14 @@ import {
   calculateAcquisitionCosts,
   calculateOperatingCosts,
 } from "../../lib/calculations.ts";
+import {
+  calculateSaleTax,
+  depreciationForYear,
+  depreciationRatePercent,
+  effectiveTaxRatePercent,
+  normalizePremiumTax,
+  type PremiumTaxInput,
+} from "./tax.ts";
 
 export const PREMIUM_ANALYSIS_SCHEMA_VERSION = 1 as const;
 export const PREMIUM_CALCULATION_VERSION = "2026.1" as const;
@@ -104,6 +112,8 @@ export interface PremiumInvestmentInput {
   valueGrowthPercent: number;
   exitCostPercent: number;
   forecastYears: number;
+  /** Fehlt die Angabe, bleibt es bei der Rechnung vor Steuern. */
+  tax?: PremiumTaxInput;
 }
 
 export interface PremiumNormalizedInput extends PremiumInvestmentInput {
@@ -127,6 +137,13 @@ export interface PremiumProjectionYear {
   remainingDebt: number;
   propertyValue: number;
   equityInProperty: number;
+  /** Abschreibung auf das Gebäude (AfA); 0 ohne Steuerangaben. */
+  depreciation: number;
+  /** Steuerliches Ergebnis vor Verlustverrechnung. */
+  taxableResult: number;
+  /** Steuer des Jahres; negativ bedeutet Steuerersparnis. */
+  tax: number;
+  cashFlowAfterTax: number;
 }
 
 export interface PremiumScenarioSummary {
@@ -179,11 +196,34 @@ export interface PremiumInvestmentResult {
   totalProfit: number;
   equityMultiple: number;
   irrPercent: number;
+  taxApplied: boolean;
+  depreciationBase: number;
+  depreciationPercent: number;
+  effectiveTaxRatePercent: number;
+  annualTaxYearOne: number;
+  monthlyCashFlowAfterTax: number;
+  cumulativeCashFlowAfterTax: number;
+  /** Steuer auf den Verkauf am Ende der Prognose; 0 ohne Steuerangaben oder bei Verlust. */
+  saleTax: number;
+  netSaleProceedsAfterTax: number;
+  /** Nettoerlös nach Steuer + laufende Überschüsse nach Steuern − eingesetztes Eigenkapital. */
+  totalProfitAfterTax: number;
+  /** Gesamtgewinn nach Steuer je Haltejahr im Verhältnis zum Eigenkapital (einfacher Durchschnitt). */
+  equityReturnPerYearPercent: number;
   projection: PremiumProjectionYear[];
   scenarios: PremiumScenarioSummary[];
 }
 
 type PremiumModelResult = Omit<PremiumInvestmentResult, "scenarios">;
+
+export interface PremiumDebtScheduleYear {
+  year: number;
+  remainingDebt: number;
+  interest: number;
+  repayment: number;
+}
+
+export const PREMIUM_DEBT_SCHEDULE_MAX_YEARS = 80;
 
 function clampFinite(value: number, minimum = 0, maximum = Number.MAX_SAFE_INTEGER): number {
   if (!Number.isFinite(value)) return minimum;
@@ -258,6 +298,7 @@ function normalizePremiumInput(input: PremiumInvestmentInput): PremiumNormalized
     valueGrowthPercent: clampFinite(input.valueGrowthPercent, -20, 50),
     exitCostPercent: clampFinite(input.exitCostPercent, 0, 30),
     forecastYears: Math.round(clampFinite(input.forecastYears, 1, 50)),
+    tax: normalizePremiumTax(input.tax),
   };
 }
 
@@ -295,8 +336,13 @@ function calculateIrr(cashFlows: number[]): number {
   return ((lower + upper) / 2) * 100;
 }
 
-function calculatePremiumModel(rawInput: PremiumInvestmentInput): PremiumModelResult {
+function calculatePremiumModel(
+  rawInput: PremiumInvestmentInput,
+  /** Nur für den Tilgungsplan: rechnet über die Prognosegrenze von 50 Jahren hinaus. */
+  horizonYears?: number,
+): PremiumModelResult {
   const input = normalizePremiumInput(rawInput);
+  const years = horizonYears ?? input.forecastYears;
   const acquisitionCosts = calculateAcquisitionCosts(input.purchasePrice, input);
   const initialCostAmount = input.renovationCosts + input.otherInitialCosts;
   const costBufferAmount = initialCostAmount * (input.costBufferPercent / 100);
@@ -306,7 +352,17 @@ function calculatePremiumModel(rawInput: PremiumInvestmentInput): PremiumModelRe
     + costBufferAmount;
   const equityUsed = Math.min(input.equityAmount, totalInvestment);
   const loanAmount = Math.max(totalInvestment - equityUsed, 0);
-  const baseOperatingCosts = calculateOperatingCosts(input).totalAnnual;
+  const operatingCostDetail = calculateOperatingCosts(input);
+  const baseOperatingCosts = operatingCostDetail.totalAnnual;
+  const tax = input.tax;
+  // Kaufnebenkosten und Sanierung zählen anteilig bzw. ganz zum Gebäude; der Bodenanteil ist nicht abschreibbar.
+  const depreciationBase = tax
+    ? (input.purchasePrice + acquisitionCosts.totalAmount) * (tax.buildingSharePercent / 100)
+      + input.renovationCosts
+    : 0;
+  let bookValue = depreciationBase;
+  let lossCarryForward = 0;
+  let cumulativeCashFlowAfterTax = 0;
   const scheduledAnnualRent = input.monthlyRent * 12;
   const paymentFactor = 1 - (input.rentDefaultPercent ?? 0) / 100;
   const collectionFactor = (1 - input.vacancyPercent / 100) * paymentFactor;
@@ -338,9 +394,10 @@ function calculatePremiumModel(rawInput: PremiumInvestmentInput): PremiumModelRe
   }));
 
   let cumulativeCashFlow = 0;
+  let accumulatedDepreciation = 0;
   const projection: PremiumProjectionYear[] = [];
 
-  for (let year = 1; year <= input.forecastYears; year += 1) {
+  for (let year = 1; year <= years; year += 1) {
     const grossRent = scheduledAnnualRent * ((1 + input.rentGrowthPercent / 100) ** (year - 1));
     const effectiveRent = grossRent * collectionFactor;
     const operatingCosts = baseOperatingCosts * ((1 + input.costGrowthPercent / 100) ** (year - 1));
@@ -376,6 +433,30 @@ function calculatePremiumModel(rawInput: PremiumInvestmentInput): PremiumModelRe
     const cashFlow = noi - debtService;
     cumulativeCashFlow += cashFlow;
 
+    let depreciation = 0;
+    let taxableResult = 0;
+    let taxAmount = 0;
+    if (tax) {
+      const costGrowthFactor = (1 + input.costGrowthPercent / 100) ** (year - 1);
+      const deductibleCosts = operatingCosts - operatingCostDetail.reserveAnnual * costGrowthFactor;
+      depreciation = depreciationForYear(tax, depreciationBase, bookValue);
+      bookValue -= depreciation;
+      accumulatedDepreciation += depreciation;
+      taxableResult = effectiveRent - deductibleCosts - interest - depreciation;
+      const calendarYear = tax.firstTaxYear === undefined ? undefined : tax.firstTaxYear + year - 1;
+      const rate = effectiveTaxRatePercent(tax, calendarYear) / 100;
+      if (tax.structure === "company") {
+        // Eine GmbH bekommt für Verluste nichts erstattet, sie verrechnet sie mit späteren Gewinnen.
+        const afterLosses = taxableResult - lossCarryForward;
+        lossCarryForward = Math.max(-afterLosses, 0);
+        taxAmount = Math.max(afterLosses, 0) * rate;
+      } else {
+        taxAmount = taxableResult * rate;
+      }
+    }
+    const cashFlowAfterTax = cashFlow - taxAmount;
+    cumulativeCashFlowAfterTax += cashFlowAfterTax;
+
     const propertyValue = input.purchasePrice
       * ((1 + input.valueGrowthPercent / 100) ** year);
 
@@ -395,6 +476,10 @@ function calculatePremiumModel(rawInput: PremiumInvestmentInput): PremiumModelRe
       remainingDebt,
       propertyValue,
       equityInProperty: propertyValue - remainingDebt,
+      depreciation,
+      taxableResult,
+      tax: taxAmount,
+      cashFlowAfterTax,
     });
   }
 
@@ -416,6 +501,18 @@ function calculatePremiumModel(rawInput: PremiumInvestmentInput): PremiumModelRe
     )),
   ];
   const requiredIncome = baseOperatingCosts + annualDebtService;
+  const saleTax = calculateSaleTax({
+    tax,
+    holdYears: projection.length,
+    salePrice,
+    saleCosts,
+    // Steuerliche Anschaffungskosten einschließlich Grund und Boden; Sanierung wie bei der AfA aktiviert.
+    acquisitionCost: input.purchasePrice + acquisitionCosts.totalAmount + input.renovationCosts,
+    accumulatedDepreciation,
+    lossCarryForward,
+  });
+  const netSaleProceedsAfterTax = netSaleProceeds - saleTax;
+  const totalProfitAfterTax = netSaleProceedsAfterTax + cumulativeCashFlowAfterTax - equityUsed;
 
   return {
     input,
@@ -467,8 +564,36 @@ function calculatePremiumModel(rawInput: PremiumInvestmentInput): PremiumModelRe
     totalProfit,
     equityMultiple: safeRatio(netSaleProceeds + cumulativeCashFlow, equityUsed),
     irrPercent: calculateIrr(exitCashFlows),
+    taxApplied: tax !== undefined,
+    depreciationBase,
+    depreciationPercent: tax ? depreciationRatePercent(tax) : 0,
+    effectiveTaxRatePercent: tax ? effectiveTaxRatePercent(tax, tax.firstTaxYear) : 0,
+    annualTaxYearOne: firstYear?.tax ?? 0,
+    monthlyCashFlowAfterTax: (firstYear?.cashFlowAfterTax ?? annualCashFlow) / 12,
+    cumulativeCashFlowAfterTax,
+    saleTax,
+    netSaleProceedsAfterTax,
+    totalProfitAfterTax,
+    equityReturnPerYearPercent: safeRatio(totalProfitAfterTax, equityUsed * projection.length) * 100,
     projection,
   };
+}
+
+/**
+ * Tilgungsplan aller Darlehen über die Prognose hinaus, mit derselben Darlehenslogik
+ * wie die Hauptrechnung. Dient der Frage "schuldenfrei in wie vielen Jahren?".
+ */
+export function calculatePremiumDebtSchedule(
+  rawInput: PremiumInvestmentInput,
+  maxYears: number = PREMIUM_DEBT_SCHEDULE_MAX_YEARS,
+): PremiumDebtScheduleYear[] {
+  const years = Math.round(clampFinite(maxYears, 1, 200));
+  return calculatePremiumModel(rawInput, years).projection.map((year) => ({
+    year: year.year,
+    remainingDebt: year.remainingDebt,
+    interest: year.interest,
+    repayment: year.repayment,
+  }));
 }
 
 function summarizeScenario(

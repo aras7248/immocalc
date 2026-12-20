@@ -1,6 +1,10 @@
 import { jsPDF } from "jspdf";
 import { COMPANY_LOGO_PNG } from "./companyLogo.ts";
 import type { PremiumInvestmentResult } from "../domain/immocalc/premium.ts";
+import type { FinancingSummary } from "../domain/immocalc/financingSummary.ts";
+import type { PremiumSaleScenario } from "../domain/immocalc/saleScenarios.ts";
+import type { PremiumSensitivityTable } from "../domain/immocalc/sensitivity.ts";
+import { PRIVATE_SALE_DEADLINE_NOTE } from "../domain/immocalc/tax.ts";
 import type { ExposeFacts } from "./exposeImport.ts";
 import type { FinancingResearch, FundingFit } from "./financingResearch.ts";
 
@@ -27,6 +31,12 @@ export interface PremiumAssessmentReportData {
   exposeFacts?: ExposeFacts | null;
   financingResearch?: FinancingResearch | null;
   scenarios: PremiumAssessmentScenario[];
+  /** Zusatzseite „Steuern, Verkauf und Finanzierungsverlauf“; fehlt sie, bleibt der Bericht wie bisher. */
+  plus?: {
+    saleScenarios: PremiumSaleScenario[];
+    financing: FinancingSummary;
+    sensitivity: PremiumSensitivityTable[];
+  };
 }
 
 type Rgb = [number, number, number];
@@ -691,6 +701,115 @@ export function createPremiumAssessmentPdf(data: PremiumAssessmentReportData): j
   y = wrapped("¹ Anfängliche Tilgung", margin, y, contentWidth) + 5;
   title(`Gesamtrate im Cashflow: ${formatPreciseEuro(monthlyDebtService)} / Monat`, y);
   footer();
+
+  if (data.plus) {
+    const { saleScenarios, financing, sensitivity } = data.plus;
+    const startPlusPage = (subtitle: string) => {
+      doc.addPage();
+      page += 1;
+      header("Steuern, Verkauf, Verlauf", subtitle);
+      y = 38;
+    };
+    const ensureSpace = (needed: number) => {
+      if (y + needed > pageHeight - 16) {
+        footer();
+        startPlusPage("Fortsetzung");
+      }
+    };
+    const tableRow = (cells: string[], positions: number[], bold = false) => {
+      doc.setFont("helvetica", bold ? "bold" : "normal");
+      doc.setFontSize(7.5);
+      text(COLORS.ink);
+      cells.forEach((cell, index) => doc.text(cell, positions[index], y, { align: index === 0 ? "left" : "right" }));
+      line(y + 2);
+      y += 7;
+    };
+    const keyValue = (label: string, value: string) => {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      text(COLORS.muted);
+      doc.text(label, margin, y);
+      doc.setFont("helvetica", "bold");
+      text(COLORS.ink);
+      doc.text(value, pageWidth - margin, y, { align: "right" });
+      line(y + 2);
+      y += 7;
+    };
+
+    startPlusPage("Premium-Investitionsanalyse");
+
+    y = title("Steuern im ersten Jahr", y, "Steuern und Abschreibung") + 7;
+    if (result.taxApplied) {
+      keyValue("Grundlage der Abschreibung (Gebäudeanteil inkl. Nebenkosten)", formatEuro(result.depreciationBase));
+      keyValue("Abschreibungssatz pro Jahr", `${formatNumber(result.depreciationPercent)} %`);
+      keyValue("Angesetzter Steuersatz", `${formatNumber(result.effectiveTaxRatePercent)} %`);
+      keyValue(result.annualTaxYearOne < 0 ? "Steuerentlastung im ersten Jahr" : "Steuer im ersten Jahr", formatEuro(Math.abs(result.annualTaxYearOne)));
+      keyValue("Cashflow pro Monat nach Steuern", formatPreciseEuro(result.monthlyCashFlowAfterTax));
+    } else {
+      y = wrapped("Für diesen Bericht wurden keine Steuerangaben hinterlegt. Alle Werte sind vor Steuern gerechnet.", margin, y, contentWidth, 8.2, COLORS.ink) + 2;
+    }
+    y += 5;
+
+    if (saleScenarios.length) {
+      ensureSpace(34 + saleScenarios.length * 7);
+      y = title("Verkauf nach Haltedauer", y, "Verkaufsszenarien") + 7;
+      const positions = [margin, margin + 52, margin + 80, margin + 106, margin + 136, margin + 162, margin + contentWidth];
+      tableRow(["Verkauf nach", "Verkaufspreis", "Restschuld", "Steuer", "Erlös n. Steuer", "Gesamtgewinn", "Rendite/Jahr"], positions, true);
+      for (const scenario of saleScenarios) {
+        tableRow([
+          `${scenario.holdYears} Jahren`,
+          formatEuro(scenario.salePrice),
+          formatEuro(scenario.remainingDebt),
+          !result.taxApplied ? "-" : scenario.saleTaxDue ? formatEuro(scenario.saleTax) : "steuerfrei",
+          formatEuro(scenario.netSaleProceedsAfterTax),
+          formatEuro(scenario.totalProfitAfterTax),
+          `${formatNumber(scenario.equityReturnPerYearPercent)} %`,
+        ], positions);
+      }
+      if (result.input.tax?.structure !== "company") {
+        y = wrapped(PRIVATE_SALE_DEADLINE_NOTE, margin, y, contentWidth, 8.2, COLORS.ink, 4) + 2;
+      }
+      y = wrapped(
+        "Rendite pro Jahr = Gesamtgewinn nach Steuer geteilt durch Eigenkapital und Jahre, ohne Zinseszins.",
+        margin, y, contentWidth, 7, COLORS.muted, 3.5,
+      ) + 6;
+    }
+
+    ensureSpace(42);
+    y = title("Finanzierungsverlauf", y, "Darlehen") + 7;
+    keyValue("Schuldenfrei", financing.debtFreeYear === null ? "nicht innerhalb von 80 Jahren" : financing.debtFreeYear === 0 ? "kein Darlehen" : `nach ${financing.debtFreeYear} Jahren`);
+    if (financing.totalInterestUntilDebtFree !== null) keyValue("Zinsen bis zur vollständigen Tilgung", formatEuro(financing.totalInterestUntilDebtFree));
+    keyValue("Anteil Eigenkapital / Darlehen an der Gesamtinvestition", `${formatNumber(financing.equitySharePercent)} % / ${formatNumber(financing.loanSharePercent)} %`);
+    y += 5;
+
+    if (sensitivity.length) {
+      ensureSpace(24);
+      y = title("Was passiert, wenn sich eine Annahme ändert?", y, "Sensitivität") + 7;
+      const positions = [margin, margin + 78, margin + 112, margin + 146, margin + contentWidth];
+      for (const table of sensitivity) {
+        ensureSpace(12 + table.rows.length * 7);
+        tableRow([table.label, "Cashflow / Monat", "Rate / Monat", "Nettorendite", "IRR"], positions, true);
+        for (const row of table.rows) {
+          const step = row.isBase
+            ? "Basis"
+            : `${row.delta > 0 ? "+" : "-"}${formatNumber(Math.abs(row.delta))} ${table.deltaUnit === "percent" ? "%" : "Punkte"}`;
+          const value = table.valueUnit === "currency" ? formatEuro(row.value) : `${formatNumber(row.value)} %`;
+          tableRow([
+            `${step} (${value})`,
+            formatEuro(row.monthlyCashFlow),
+            formatEuro(row.monthlyRate),
+            `${formatNumber(row.netRentalYieldPercent)} %`,
+            `${formatNumber(row.irrPercent)} %`,
+          ], positions);
+        }
+        y += 3;
+      }
+    }
+
+    ensureSpace(14);
+    wrapped("Modellrechnung auf Basis der eingegebenen Annahmen. Keine Steuer-, Rechts- oder Anlageberatung. Sensitivität und IRR sind vor Steuern gerechnet.", margin, y, contentWidth, 7, COLORS.muted, 3.5);
+    footer();
+  }
   doc.putTotalPages(pageCountToken);
   return doc;
 }

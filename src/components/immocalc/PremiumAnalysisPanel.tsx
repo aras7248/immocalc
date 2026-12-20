@@ -15,6 +15,19 @@ import {
 } from "@tabler/icons-react";
 import { PremiumAdvisorChat } from "@/components/immocalc/PremiumAdvisorChat";
 import { PremiumAssessmentReportButton } from "@/components/immocalc/PremiumAssessmentReportButton";
+import { PremiumInput, PremiumSelect } from "@/components/immocalc/PremiumFields";
+import {
+  PremiumFinancingChart,
+  PremiumSaleScenarios,
+  PremiumVariantCompare,
+} from "@/components/immocalc/PremiumPlusSections";
+import { PremiumSensitivity } from "@/components/immocalc/PremiumSensitivity";
+import {
+  buildPremiumTax,
+  createTaxForm,
+  PremiumTaxSection,
+  type PremiumTaxFormState,
+} from "@/components/immocalc/PremiumTaxSection";
 import {
   calculatePremiumInvestment,
   normalizePremiumLoans,
@@ -22,6 +35,9 @@ import {
   type PremiumLoan,
   type PremiumPlanId,
 } from "@/domain/immocalc/premium";
+import { summarizeFinancing } from "@/domain/immocalc/financingSummary";
+import { calculateSaleScenarios } from "@/domain/immocalc/saleScenarios";
+import { calculatePremiumSensitivity } from "@/domain/immocalc/sensitivity";
 import type { ExposeFacts } from "@/lib/exposeImport";
 import type {
   EnergyPlan,
@@ -66,7 +82,7 @@ interface PremiumAnalysisPanelProps {
 type EditablePremiumField = Exclude<
   keyof PremiumInvestmentInput,
   "purchasePrice" | "livingArea" | "federalState" | "notaryPercent" | "brokerPercent" | "hasBroker"
-  | "nonRecoverableHoaMonthly" | "otherOwnerCostsMonthly" | "additionalLoans"
+  | "nonRecoverableHoaMonthly" | "otherOwnerCostsMonthly" | "additionalLoans" | "tax"
 >;
 
 type PremiumFormState = Record<EditablePremiumField, string>;
@@ -165,76 +181,6 @@ function buildPremiumInput(
   };
 }
 
-function PremiumInput({
-  id,
-  label,
-  value,
-  suffix,
-  min = 0,
-  max,
-  step = "0.1",
-  helper,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  suffix: string;
-  min?: number;
-  max?: number;
-  step?: string;
-  helper?: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="premium-field">
-      <label htmlFor={id}>{label}</label>
-      <div className="premium-field__control">
-        <input
-          id={id}
-          type="number"
-          inputMode="decimal"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <span aria-hidden="true">{suffix}</span>
-      </div>
-      {helper && <small>{helper}</small>}
-    </div>
-  );
-}
-
-function PremiumSelect<T extends string>({
-  id,
-  label,
-  value,
-  helper,
-  options,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: T;
-  helper?: string;
-  options: Array<{ value: T; label: string }>;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="premium-field">
-      <label htmlFor={id}>{label}</label>
-      <div className="premium-field__control premium-field__control--select">
-        <select id={id} value={value} onChange={(event) => onChange(event.target.value as T)}>
-          {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </div>
-      {helper && <small>{helper}</small>}
-    </div>
-  );
-}
-
 export function PremiumAnalysisPanel({
   plan,
   seed,
@@ -262,13 +208,22 @@ export function PremiumAnalysisPanel({
   const [financingResearchRefresh, setFinancingResearchRefresh] = useState(0);
   const residenceLocationRef = useRef("");
 
+  const [taxForm, setTaxForm] = useState<PremiumTaxFormState>(() => createTaxForm(initialInput?.tax));
+  // Einmal beim Öffnen festhalten: der GmbH-Steuersatz hängt vom Kalenderjahr ab.
+  const [firstTaxYear] = useState(() => new Date().getFullYear());
+  const tax = buildPremiumTax(taxForm, seed.yearBuilt, firstTaxYear);
+
   const updateField = (field: EditablePremiumField, value: string) => {
     const next = { ...form, [field]: value };
     setForm(next);
-    onInputChange({ ...buildPremiumInput(seed, next), additionalLoans });
+    onInputChange({ ...buildPremiumInput(seed, next), additionalLoans, tax });
   };
 
-  const investmentInput = { ...buildPremiumInput(seed, form), additionalLoans };
+  const investmentInput = { ...buildPremiumInput(seed, form), additionalLoans, tax };
+  const updateTax = (next: PremiumTaxFormState) => {
+    setTaxForm(next);
+    onInputChange({ ...investmentInput, tax: buildPremiumTax(next, seed.yearBuilt, firstTaxYear) });
+  };
   const updateLoans = (loans: PremiumLoan[]) => {
     setAdditionalLoans(loans);
     onInputChange({ ...investmentInput, additionalLoans: loans });
@@ -387,6 +342,11 @@ export function PremiumAnalysisPanel({
     result,
     exposeFacts,
     financingResearch,
+    plus: {
+      saleScenarios: calculateSaleScenarios(investmentInput),
+      financing: summarizeFinancing(result),
+      sensitivity: calculatePremiumSensitivity(investmentInput),
+    },
     scenarios: [
       {
         label: "1. Hinterlegte Miete",
@@ -827,6 +787,8 @@ export function PremiumAnalysisPanel({
             </section>
           </div>
 
+          <PremiumFinancingChart summary={summarizeFinancing(result)} forecastYears={result.input.forecastYears} />
+
           <div className="premium-table-wrap">
             <table className="premium-table">
               <caption>Tilgungsverlauf über den gewählten Prognosezeitraum</caption>
@@ -1150,6 +1112,22 @@ export function PremiumAnalysisPanel({
                   <dt>Gesamtgewinn</dt>
                   <dd>{formatCurrency(result.totalProfit)}</dd>
                 </div>
+                {result.taxApplied && (
+                  <>
+                    <div>
+                      <dt>Steuer beim Verkauf</dt>
+                      <dd>{result.saleTax > 0 ? `-${formatCurrency(result.saleTax)}` : "steuerfrei"}</dd>
+                    </div>
+                    <div className="premium-breakdown__total">
+                      <dt>Gesamtgewinn nach Steuern</dt>
+                      <dd>{formatCurrency(result.totalProfitAfterTax)}</dd>
+                    </div>
+                    <div>
+                      <dt>Rendite auf das Eigenkapital pro Jahr, nach Steuern</dt>
+                      <dd>{formatNumber(result.equityReturnPerYearPercent)} %</dd>
+                    </div>
+                  </>
+                )}
                 <div>
                   <dt>Eigenkapital-Multiplikator</dt>
                   <dd>{formatNumber(result.equityMultiple)}x</dd>
@@ -1160,11 +1138,18 @@ export function PremiumAnalysisPanel({
                 </div>
               </dl>
               <p className="premium-module-card__disclaimer">
-                Modellrechnung vor Steuern. Wertentwicklung und Verkaufserlös sind
-                Annahmen, keine Prognose oder Anlageberatung.
+                Eigenkapital-Multiplikator und IRR sind vor Steuern gerechnet.
+                {result.taxApplied ? " Die Zeilen „nach Steuern“ nutzen deine Steuerangaben unten." : " Mit Steuerangaben unten erscheint zusätzlich das Ergebnis nach Steuern."}
+                {" "}Wertentwicklung und Verkaufserlös sind Annahmen, keine Prognose, Anlage- oder Steuerberatung.
               </p>
             </section>
           </div>
+          <PremiumSaleScenarios
+            scenarios={calculateSaleScenarios(investmentInput)}
+            taxApplied={result.taxApplied}
+            isCompany={tax?.structure === "company"}
+          />
+          <PremiumTaxSection form={taxForm} yearBuilt={seed.yearBuilt} result={result} onChange={updateTax} />
         </div>
       )}
 
@@ -1217,6 +1202,21 @@ export function PremiumAnalysisPanel({
                 </article>
               ))}
             </div>
+          </div>
+          <PremiumVariantCompare base={investmentInput} />
+          <div className="premium-module-card premium-module-card--wide">
+            <div className="premium-module-card__heading">
+              <div>
+                <span>05</span>
+                <h3>Sensitivitätsanalyse</h3>
+              </div>
+            </div>
+            <p className="premium-module-card__lead">
+              Je Tabelle ändert sich genau eine Annahme, alles andere bleibt wie im Basismodell.
+              So sehen Sie, worauf Cashflow, Rate und Rendite am stärksten reagieren.
+              Modellrechnung vor Steuern.
+            </p>
+            <PremiumSensitivity tables={calculatePremiumSensitivity(investmentInput)} />
           </div>
         </div>
       )}

@@ -8,12 +8,38 @@ import { ExposeFolderImport } from '@/components/immocalc/ExposeFolderImport';
 import { extractOcrTextData } from "@/lib/exposeOcr";
 import { parseNumber } from "@/lib/numbers";
 
-import Image from "next/image";
-import { useState, useEffect, useId, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
-  IconThumbDown,
-  IconThumbUp,
+  IconAlertTriangle,
+  IconCheck,
+  IconArrowsDown,
+  IconChevronDown,
+  IconCircleCheck,
+  IconFileUpload,
+  IconLink,
+  IconListNumbers,
+  IconLock,
+  IconLockOpen,
+  IconLogout,
+  IconPlus,
+  IconX,
 } from "@tabler/icons-react";
+import { PortfolioView, type PortfolioObject } from '@/components/immocalc/PortfolioView';
+import { StandardResultPanel } from '@/components/immocalc/StandardResultPanel';
+import { TargetsDialog, loadTargets, saveTargets } from '@/components/immocalc/TargetsDialog';
+import {
+  BrandMark,
+  CalcField,
+  ICON_STROKE,
+  Interim,
+  Messlatte,
+  StatusBadge,
+  StepCard,
+  formatEuro,
+  formatPercent,
+} from '@/components/immocalc/ui';
+import { nextCopyName } from '@/domain/immocalc/objectCopy';
+import { assessTarget, overallStatus, type InvestmentTargets } from '@/domain/immocalc/targets';
 import { ActivePropertyBar } from '@/components/immocalc/ActivePropertyBar';
 import { CalculatorModeTabs, type CalculatorMode } from '@/components/immocalc/CalculatorModeTabs';
 import { InvestmentReportButton } from '@/components/immocalc/InvestmentReportButton';
@@ -26,6 +52,7 @@ import {
   type PremiumInvestmentInput,
   type PremiumPlanId,
 } from '@/domain/immocalc/premium';
+import { normalizePremiumTax } from '@/domain/immocalc/tax';
 import {
   calculateCashFlowMarginTarget,
   calculateCashFlowTarget,
@@ -78,11 +105,6 @@ type PendingExposeImport = ExposeImportResult & {
 const formatAcc = (val: number) => {
   if (isNaN(val) || !isFinite(val)) return "0,00";
   return val.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-};
-
-const formatRounded = (val: number) => {
-  if (isNaN(val) || !isFinite(val)) return "0";
-  return Math.round(val).toLocaleString("de-DE", { maximumFractionDigits: 0 });
 };
 
 const normalizeExposeUrl = (value: string): string | null => {
@@ -156,81 +178,6 @@ interface ReverseState {
   sonstigeEigentuemerKostenPm: string;
 }
 
-// Info-Tooltip Komponente
-const InfoTooltip = ({ id, title, text, activeId, onToggle }: { id: string, title: string, text: string | React.ReactNode, activeId: string | null, onToggle: (id: string) => void }) => {
-  const isActive = activeId === id;
-  return (
-    <button
-      type="button"
-      className="tooltip-container tooltip-trigger"
-      onClick={(e) => { e.stopPropagation(); onToggle(id); }}
-      aria-expanded={isActive}
-      aria-controls={`${id}-tooltip`}
-      aria-label={`${title}: Erklärung anzeigen`}
-    >
-      <svg className="tooltip-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10"></circle>
-        <line x1="12" y1="16" x2="12" y2="12"></line>
-        <line x1="12" y1="8" x2="12.01" y2="8"></line>
-      </svg>
-      <span id={`${id}-tooltip`} role="tooltip" className={`tooltip-text ${isActive ? 'is-active' : ''}`}>
-        <strong>{title}</strong><br /><br />
-        {text}
-      </span>
-    </button>
-  );
-};
-
-// Wiederverwendbare klappbare Sektion
-const CollapsibleSection = ({ title, icon, children, defaultOpen = true, badge }: {
-  title: string, icon: React.ReactNode, children: React.ReactNode, defaultOpen?: boolean, badge?: string | number
-}) => {
-  const [isOpen, setIsOpen] = useState(defaultOpen);
-  const contentId = useId();
-  return (
-    <div style={{ marginBottom: isOpen ? 0 : '-0.5rem' }}>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        aria-expanded={isOpen}
-        aria-controls={contentId}
-        style={{
-          width: '100%', display: 'flex', alignItems: 'center', gap: '0.5rem',
-          padding: '0.6rem 1rem',
-          background: isOpen ? 'var(--glass-bg)' : 'var(--glass-bg)',
-          border: `1px solid ${isOpen ? 'var(--accent-color)' : 'var(--glass-border)'}`,
-          borderRadius: isOpen ? '16px 16px 0 0' : '16px',
-          cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600,
-          color: isOpen ? 'var(--accent-color)' : 'var(--text-main)',
-          transition: 'all 0.25s ease',
-          backdropFilter: 'blur(12px)'
-        }}
-      >
-        {icon}
-        <span style={{ flex: 1, textAlign: 'left' }}>{title}</span>
-        {badge && !isOpen && (
-          <span style={{
-            background: 'var(--accent-color)', color: '#fff', borderRadius: '999px',
-            padding: '0.1rem 0.5rem', fontSize: '0.7rem', fontWeight: 700
-          }}>{badge}</span>
-        )}
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-          style={{ transition: 'transform 0.25s', transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}>
-          <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
-      </button>
-      {isOpen && (
-        <div id={contentId} style={{
-          border: '1px solid var(--accent-color)', borderTop: 'none',
-          borderRadius: '0 0 16px 16px', overflow: 'hidden',
-          animation: 'fadeIn 0.2s ease-out'
-        }}>
-          {children}
-        </div>
-      )}
-    </div>
-  );
-};
-
 const initialCalcState: CalcState = {
   objektname: "Musterstraße 1",
   exposeUrl: "",
@@ -243,8 +190,8 @@ const initialCalcState: CalcState = {
   eigenkapital: "",
   zins: "4,00",
   tilgung: "1,50",
-  mietePM: "0,00",
-  mietePA: "0,00",
+  mietePM: "2.200,00",
+  mietePA: "26.400,00",
   potenzialMietsteigerung: "15,00",
   potenzialLeerstandPm: "0,00",
   potenzialStellplaetzePm: "0,00",
@@ -252,9 +199,9 @@ const initialCalcState: CalcState = {
   potenzialSonstigePm: "0,00",
   wohnflaeche: "268,00",
   baujahr: "1980",
-  instandhaltungQm: "0,00",
-  verwaltungPm: "0,00",
-  ruecklagePm: "0,00",
+  instandhaltungQm: "1,00",
+  verwaltungPm: "30,00",
+  ruecklagePm: "50,00",
   hausgeldNichtUmlagefaehigPm: "",
   sonstigeEigentuemerKostenPm: ""
 };
@@ -416,6 +363,7 @@ function parseSavedPremiumState(value: unknown): SavedPremiumState | null {
     input: {
       ...numericValues,
       additionalLoans: normalizePremiumLoans(rawInput.additionalLoans),
+      tax: normalizePremiumTax(rawInput.tax),
       federalState: rawInput.federalState,
       hasBroker: rawInput.hasBroker,
     } as unknown as PremiumInvestmentInput,
@@ -479,6 +427,28 @@ function parseSavedObjectRow(row: unknown): SavedObject | null {
   };
 }
 
+/** Eingaben eines gespeicherten Objekts für die Standardrechnung (Portfolio-Übersicht). */
+function standardInputFromCalc(calc: CalcState) {
+  return {
+    federalState: calc.bundesland,
+    notaryPercent: parseNumber(calc.notarProzent),
+    brokerPercent: parseNumber(calc.maklerProzent),
+    hasBroker: calc.hasMakler,
+    purchasePrice: parseNumber(calc.kaufpreis) || 0,
+    annualRent: parseNumber(calc.mietePA) || 0,
+    equityAmount: parseNumber(calc.eigenkapital) || 0,
+    livingArea: parseNumber(calc.wohnflaeche) || 0,
+    maintenancePerSqmMonthly: parseNumber(calc.instandhaltungQm),
+    managementMonthly: parseNumber(calc.verwaltungPm),
+    reserveMonthly: parseNumber(calc.ruecklagePm),
+    nonRecoverableHoaMonthly: parseNumber(calc.hausgeldNichtUmlagefaehigPm),
+    otherOwnerCostsMonthly: parseNumber(calc.sonstigeEigentuemerKostenPm),
+    interestPercent: parseNumber(calc.zins) || 0,
+    repaymentPercent: parseNumber(calc.tilgung) || 0,
+    scenarioRentIncreasePercent: 0,
+  };
+}
+
 export default function Home() {
   // === STANDARD KALKULATION STATE ===
   const [calc, setCalc] = useState<CalcState>(initialCalcState);
@@ -487,11 +457,10 @@ export default function Home() {
   const { user, signOut } = useAuth();
   const [mieten, setMieten] = useState<string[]>([""]);
   const [savedObjects, setSavedObjects] = useState<SavedObject[]>([]);
-  const [isSavedObjectsOpen, setIsSavedObjectsOpen] = useState(false);
-  const [isObjektInfoOpen, setIsObjektInfoOpen] = useState(false);
+  const [targets, setTargets] = useState<InvestmentTargets>(loadTargets);
+  const [isTargetsOpen, setIsTargetsOpen] = useState(false);
   const [isMietenRechnerOpen, setIsMietenRechnerOpen] = useState(false);
   const [isNotarLocked, setIsNotarLocked] = useState(true);
-  const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
   const [isExposeLinkDialogOpen, setIsExposeLinkDialogOpen] = useState(false);
   const [exposeLinkDraft, setExposeLinkDraft] = useState("");
   const [isExposeLinkImporting, setIsExposeLinkImporting] = useState(false);
@@ -581,20 +550,12 @@ export default function Home() {
         toggleBtnRef.current && !toggleBtnRef.current.contains(event.target as Node)) {
         setIsMietenRechnerOpen(false);
       }
-
-      // Tooltip schließen
-      if (activeTooltip) {
-        const target = event.target as HTMLElement;
-        if (!target.closest('.tooltip-container')) {
-          setActiveTooltip(null);
-        }
-      }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [isMietenRechnerOpen, activeTooltip]);
+  }, [isMietenRechnerOpen]);
 
   useEffect(() => {
     if (!isScanReviewOpen) return;
@@ -1102,7 +1063,6 @@ export default function Home() {
   const mietpreisQm = standardCase.monthlyRentPerSqm;
   const kaufpreisQm = standardResult.squareMeterValues.purchasePricePerSqm;
   const zinsEuroPA = standardResult.financing.interestAnnual;
-  const tilgungEuroPA = standardResult.financing.repaymentAnnual;
   const tilgungPM = standardResult.financing.repaymentMonthly;
   const bruttoRendite = standardCase.grossRentalYieldPercent;
   const nettoRendite = standardCase.netRentalYieldPercent;
@@ -1148,10 +1108,6 @@ export default function Home() {
   const tilgungAusMietePA = standardCase.chart.repayment.annualAmount;
   const deckungslueckePA = standardCase.chart.coverageGapAnnual;
 
-  const degKosten = kostenAnteil;
-  const degZins = degKosten + zinsAnteil;
-  const degTilgung = degZins + tilgungAnteil;
-  const degCF = degTilgung + cashflowAnteil;
 
   const updateRev = (field: keyof ReverseState, value: string | boolean) => {
     // Wenn ein Feld manuell geändert wird, verliert es den Synchronisations-Status
@@ -1222,11 +1178,8 @@ export default function Home() {
   const revNkEuro = reverseResult.base.acquisitionCosts.totalAmount;
   const revMaklerEuro = reverseResult.base.acquisitionCosts.brokerAmount;
   const revKaufpreisNeu = reverseResult.scenario.maxPurchasePrice;
-  const revBasisMietePM = reverseResult.base.monthlyRent;
   const revBasisMietePA = reverseResult.base.annualRent;
-  const revBasisMietpreisQm = reverseResult.base.monthlyRentPerSqm;
   const revSzenarioMietePM = reverseResult.scenario.monthlyRent;
-  const revSzenarioMietePA = reverseResult.scenario.annualRent;
   const revSzenarioMietpreisQm = reverseResult.scenario.monthlyRentPerSqm;
   const revLaufendeKostenPA = reverseResult.operatingCosts.totalAnnual;
   const revAngebot = reverseResult.offerAnalysis;
@@ -1293,7 +1246,6 @@ export default function Home() {
     : dealTone === 'neutral'
       ? 'Neutrales Szenario'
       : 'Negatives Szenario';
-  const DealStatusIcon = dealTone === 'negative' ? IconThumbDown : IconThumbUp;
   const comfortRentChange = standardResult.base.monthlyRent > 0
     ? reportBreakEvenBufferMonthlyRentGap / standardResult.base.monthlyRent * 100
     : 0;
@@ -1605,8 +1557,7 @@ export default function Home() {
           .filter((entry): entry is SavedObject => entry !== null),
       );
 
-      setIsSavedObjectsOpen(true);
-      setIsObjektInfoOpen(false);
+      showExposeImportNotice({ tone: "success", text: `„${nameToSave}“ ist gespeichert.` });
     } catch (e) {
       const details = isRecord(e)
         ? JSON.stringify({
@@ -1622,6 +1573,44 @@ export default function Home() {
       setIsSaving(false);
     }
   };
+
+  const changeMode = (mode: CalculatorMode) => {
+    setActiveTab(mode);
+    setPremiumNotice(null);
+  };
+
+  // „Objekt kopieren“: gleiche Werte unter neuem Namen, zum Speichern als eigene Variante.
+  const handleDuplicateObject = (sourceName: string = calc.objektname) => {
+    const copyName = nextCopyName(sourceName, savedObjects.map((object) => object.calc.objektname));
+    setCalc((current) => ({ ...current, objektname: copyName }));
+    showExposeImportNotice({ tone: "success", text: `Kopie „${copyName}“ angelegt. Werte ändern und speichern.` });
+  };
+
+  // Eigene Ziele als Ampel (Messlatte)
+  const hasRent = mietePA > 0 && kaufpreis > 0;
+  const targetAssessments = {
+    grossYield: assessTarget("grossYield", hasRent ? bruttoRendite : null, targets.grossYield),
+    netYield: assessTarget("netYield", hasRent ? nettoRendite : null, targets.netYield),
+    cashOnCash: assessTarget("cashOnCash", hasRent && hasEquity ? roe : null, targets.cashOnCash),
+    cashFlowMonthly: assessTarget("cashFlowMonthly", hasRent ? cashFlowPM : null, targets.cashFlowMonthly),
+  };
+  const overallTarget = overallStatus(Object.values(targetAssessments));
+
+  const portfolioObjects: PortfolioObject[] = savedObjects.map((object) => {
+    const result = calculateStandard(standardInputFromCalc(object.calc));
+    return {
+      id: object.id,
+      name: object.calc.objektname || "Unbenanntes Objekt",
+      date: object.date,
+      purchasePrice: parseNumber(object.calc.kaufpreis) || 0,
+      totalInvestment: result.totalInvestment,
+      loan: result.financing.principal,
+      annualRent: result.base.annualRent,
+      cashFlowMonthly: result.base.cashFlowMonthly,
+      netOperatingIncomeAnnual: result.base.noiMonthly * 12,
+      grossYieldPercent: result.base.grossRentalYieldPercent,
+    };
+  });
 
   const handleLoadObject = (obj: SavedObject) => {
     setCalc(obj.calc);
@@ -1682,1456 +1671,894 @@ export default function Home() {
   };
 
   return (
-    <div className="app-container">
-      {/* ═══ TOP BAR — eigenständige ImmoCalc-App im gemeinsamen Designsystem ═══ */}
-      <header className="app-topbar">
-        <div className="app-brand">
-          <Image
-            className="app-brand__mark brand-logo brand-logo--light"
-            src="/brand/logo-icon.png"
-            alt="ImmoCalc"
-            width={52}
-            height={52}
-            priority
-          />
-          <Image
-            className="app-brand__mark brand-logo brand-logo--dark"
-            src="/brand/logo-icon-white.png"
-            alt=""
-            width={52}
-            height={52}
-            priority
-          />
-          <div>
-            <h1 className="app-brand__title">ImmoCalc</h1>
-            <span className="app-brand__eyebrow">Eigenständige Immobilienanalyse</span>
+    <div className="ic-app">
+      <a className="ic-skip" href="#inhalt">Zum Inhalt springen</a>
+
+      {/* Kopfzeile: Marke, Rechenmodus, Werkzeuge */}
+      <header className="ic-header">
+        <div className="ic-header__inner">
+          <div className="ic-brand">
+            <BrandMark />
+            <div className="ic-brand__text">
+              <h1>ImmoCalc</h1>
+              <span>von ImmoCow</span>
+            </div>
           </div>
-        </div>
 
-        {/* Action Buttons — Right-aligned icon row */}
-        <div className="app-topbar__actions">
-          {/* Scan Button */}
-          <button
-            ref={scanButtonRef}
-            type="button"
-            className="icon-button icon-button--success"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isScanning}
-            title="Exposé hochladen"
-            aria-label={isScanning ? "Exposé wird ausgewertet" : "Exposé hochladen"}
-          >
-            {isScanning ? (
-              <div className="spinner-small" aria-hidden="true" />
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-            )}
-          </button>
-          <input type="file" ref={fileInputRef} onChange={handleExposeUpload} accept="image/*,.pdf,.docx,.txt,.html,.htm,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/html" className="sr-only" tabIndex={-1} />
+          <CalculatorModeTabs activeMode={activeTab} onModeChange={changeMode} />
 
-          <button
-            ref={exposeLinkButtonRef}
-            type="button"
-            className={`icon-button expose-link-action${calc.exposeUrl ? ' icon-button--active' : ''}`} 
-            onClick={openExposeLinkDialog}
-            disabled={isExposeLinkImporting}
-            title={isExposeLinkImporting ? "Exposé wird importiert" : calc.exposeUrl ? "Exposé-Link bearbeiten" : "Exposé-Link hinzufügen"}
-            aria-label={isExposeLinkImporting ? "Exposé wird importiert" : calc.exposeUrl ? "Exposé-Link bearbeiten" : "Exposé-Link hinzufügen"}
-            aria-pressed={isExposeLinkDialogOpen}
-          >
-            {isExposeLinkImporting ? (
-              <div className="spinner-small" aria-hidden="true" />
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M10 13a5 5 0 0 0 7.07.07l2-2a5 5 0 0 0-7.07-7.07l-1.15 1.15"></path>
-                <path d="M14 11a5 5 0 0 0-7.07-.07l-2 2A5 5 0 0 0 12 20l1.15-1.15"></path>
-              </svg>
-            )}
-            <span>Exposé-Link</span>
-          </button>
+          <div className="ic-header__actions">
+            <button
+              ref={scanButtonRef}
+              type="button"
+              className="ic-btn ic-btn--ghost ic-btn--icon"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isScanning}
+              title="Exposé hochladen"
+              aria-label={isScanning ? "Exposé wird ausgewertet" : "Exposé hochladen"}
+            >
+              {isScanning ? (
+                <span className="spinner-small" aria-hidden="true" />
+              ) : (
+                <IconFileUpload size={18} stroke={ICON_STROKE} aria-hidden="true" />
+              )}
+            </button>
+            <input type="file" ref={fileInputRef} onChange={handleExposeUpload} accept="image/*,.pdf,.docx,.txt,.html,.htm,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/html" className="sr-only" tabIndex={-1} />
 
-          <ExposeFolderImport busy={Boolean(scanResult) || isScanning} onImport={setScanResult} />
+            <button
+              ref={exposeLinkButtonRef}
+              type="button"
+              className={`ic-btn ic-btn--ghost ic-btn--icon${calc.exposeUrl ? " is-active" : ""}`}
+              onClick={openExposeLinkDialog}
+              disabled={isExposeLinkImporting}
+              title={isExposeLinkImporting ? "Exposé wird importiert" : calc.exposeUrl ? "Exposé-Link bearbeiten" : "Exposé-Link hinzufügen"}
+              aria-label={isExposeLinkImporting ? "Exposé wird importiert" : calc.exposeUrl ? "Exposé-Link bearbeiten" : "Exposé-Link hinzufügen"}
+              aria-haspopup="dialog"
+            >
+              {isExposeLinkImporting ? (
+                <span className="spinner-small" aria-hidden="true" />
+              ) : (
+                <IconLink size={18} stroke={ICON_STROKE} aria-hidden="true" />
+              )}
+            </button>
 
-          {/* Eingaben vollständig leeren */}
-          <button
-            type="button"
-            className="icon-button icon-button--danger app-action--secondary"
-            onClick={handleClearData}
-            title="Alle Werte löschen"
-            aria-label="Alle Werte löschen"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14H6L5 6m3 0V4h8v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
-          </button>
+            <ExposeFolderImport busy={Boolean(scanResult) || isScanning} onImport={setScanResult} />
 
-          {/* Save Button war hier, wurde zu Baujahr verschoben */}
-
-          {/* Objekt-Infos Toggle */}
-          <button
-            type="button"
-            className={`icon-button app-action--object${isObjektInfoOpen ? ' icon-button--active' : ''}`}
-            onClick={() => { setIsObjektInfoOpen(!isObjektInfoOpen); if (!isObjektInfoOpen) setIsSavedObjectsOpen(false); }}
-            title="Objekt-Infos"
-            aria-label="Objekt-Informationen anzeigen"
-            aria-pressed={isObjektInfoOpen}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-          </button>
-
-          {/* Saved Objects Toggle */}
-          <button
-            type="button"
-            className={`icon-button${isSavedObjectsOpen ? ' icon-button--active' : ''}`}
-            onClick={() => { setIsSavedObjectsOpen(!isSavedObjectsOpen); if (!isSavedObjectsOpen) setIsObjektInfoOpen(false); }}
-            title={`Gespeicherte Objekte (${savedObjects.length})`}
-            aria-label={`Gespeicherte Objekte anzeigen, ${savedObjects.length} vorhanden`}
-            aria-pressed={isSavedObjectsOpen}
-            style={{ position: 'relative' }}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
-            {savedObjects.length > 0 && (
-              <span style={{
-                position: 'absolute', top: '-3px', right: '-3px',
-                background: 'var(--danger-color)', color: '#fff',
-                borderRadius: '50%', width: 16, height: 16,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: '0.6rem', fontWeight: 700, border: '2px solid var(--bg-color)',
-              }}>{savedObjects.length}</span>
-            )}
-          </button>
-          <ThemeToggle compact />
-          <button type="button" className="app-signout" onClick={() => void signOut()}>
-            Abmelden
-          </button>
+            <span className="ic-header__divider" aria-hidden="true" />
+            <ThemeToggle compact />
+            <button type="button" className="ic-btn ic-btn--ghost ic-btn--icon" onClick={() => void signOut()} title="Abmelden" aria-label="Abmelden">
+              <IconLogout size={18} stroke={ICON_STROKE} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* ═══ EXPANDABLE PANELS (below top bar) ═══ */}
+      <main className="ic-main" id="inhalt">
+        {activeTab !== 'portfolio' && (
+          <ActivePropertyBar
+            metrics={[
+              { label: "Kaufpreis / m²", value: wohnflaeche > 0 ? formatEuro(kaufpreisQm, { rounded: true }) : "–" },
+              { label: "Miete / m²", value: wohnflaeche > 0 && standardCase.monthlyRent > 0 ? formatEuro(standardCase.monthlyRentPerSqm) : "–" },
+              { label: "Bankrate / Monat", value: formatEuro(standardResult.financing.annuityMonthly) },
+              { label: "Cashflow / Monat", value: formatEuro(standardCase.cashFlowMonthly, { sign: true }), tone: standardCase.cashFlowMonthly < 0 ? "negative" : standardCase.cashFlowMonthly > 0 ? "positive" : undefined },
+            ]}
+            objectName={calc.objektname}
+            livingArea={calc.wohnflaeche}
+            purchasePrice={calc.kaufpreis}
+            yearBuilt={calc.baujahr}
+            units={calc.anzahlEinheiten}
+            isSaved={activePropertyIsSaved}
+            isSaving={isSaving}
+            isFlashActive={isFlashActive}
+            onObjectNameChange={(value) => updateCalc("objektname", value)}
+            onLivingAreaChange={(value) => updateCalc("wohnflaeche", value)}
+            onPurchasePriceChange={(value) => updateCalc("kaufpreis", value)}
+            onYearBuiltChange={(value) => updateCalc("baujahr", value)}
+            onUnitsChange={(value) => updateCalc("anzahlEinheiten", value)}
+            onLivingAreaBlur={() => handleBlurCalc("wohnflaeche")}
+            onPurchasePriceBlur={() => handleBlurCalc("kaufpreis")}
+            onEnterKey={handleEnterKey}
+            onSave={handleSaveObject}
+            onDuplicate={handleDuplicateObject}
+            onClear={handleClearData}
+          />
+        )}
 
-      {/* Objekt-Infos Panel */}
-      {isObjektInfoOpen && (
-        <div className="glass-panel" style={{
-          padding: '0.75rem', marginBottom: '0.25rem',
-          animation: 'fadeIn 0.15s ease-out'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent-color)' }}>Objekt-Informationen</span>
-            <button
-              type="button"
-              onClick={() => setIsObjektInfoOpen(false)}
-              aria-label="Objekt-Informationen schließen"
-              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem', display: 'flex' }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="18 15 12 9 6 15"></polyline></svg>
-            </button>
-          </div>
-          <div className="calculation-row">
-            <div className="input-group input-optional">
-              <label htmlFor="unit-count">Anzahl Einheiten</label>
-              <div className="input-wrapper">
-                <input id="unit-count" inputMode="numeric" type="text" value={calc.anzahlEinheiten} onChange={(e) => updateCalc("anzahlEinheiten", e.target.value)} placeholder="z.B. 3" onKeyDown={handleEnterKey} />
-              </div>
-            </div>
-            <div className="input-group input-optional">
-              <label htmlFor="construction-year">Baujahr</label>
-              <div className="input-wrapper">
-                <input id="construction-year" inputMode="numeric" type="text" value={calc.baujahr} onChange={(e) => updateCalc("baujahr", e.target.value)} onKeyDown={handleEnterKey} />
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Gespeicherte Objekte Panel */}
-      {isSavedObjectsOpen && (
-        <div className="glass-panel" style={{
-          padding: '0.75rem', marginBottom: '0.25rem',
-          animation: 'fadeIn 0.15s ease-out'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent-color)' }}>Gespeicherte Objekte ({savedObjects.length})</span>
-            <button
-              type="button"
-              onClick={() => setIsSavedObjectsOpen(false)}
-              aria-label="Gespeicherte Objekte schließen"
-              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem', display: 'flex' }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="18 15 12 9 6 15"></polyline></svg>
-            </button>
-          </div>
-          <div style={{
-            display: 'flex', flexDirection: 'column', gap: '0.4rem',
-            maxHeight: '240px', overflowY: 'auto', paddingRight: '0.25rem'
-          }}>
-            {savedObjects.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem', fontStyle: 'italic', textAlign: 'center', padding: '1rem 0' }}>
-                Noch keine Objekte gespeichert.
-              </div>
-            ) : (
-              savedObjects.map(obj => (
-                <div
-                  key={obj.id}
-                  className="saved-object"
-                >
-                  <button type="button" className="saved-object__load" onClick={() => handleLoadObject(obj)}>
-                    <span className="sr-only">Objekt laden: </span>
-                    <span style={{ flex: 1, overflow: 'hidden', paddingRight: '0.5rem', textAlign: 'left' }}>
-                    <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                      {obj.calc.objektname || "Unbenanntes Objekt"}
-                    </span>
-                    <span style={{ display: 'block', fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: '1px' }}>
-                      {obj.date} · {obj.calc.kaufpreis} €
-                    </span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="saved-object__delete"
-                    onClick={(e) => { e.stopPropagation(); handleDeleteObject(obj.id); }}
-                    aria-label={`${obj.calc.objektname || "Unbenanntes Objekt"} löschen`}
-                    title="Objekt löschen"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-
-      <CalculatorModeTabs
-        activeMode={activeTab}
-        onModeChange={(mode) => {
-          setActiveTab(mode);
-          setPremiumNotice(null);
-        }}
-      />
-
-      <ActivePropertyBar
-        metrics={[
-          { label: "Kaufpreis / m²", value: wohnflaeche > 0 ? `${formatAcc(kaufpreisQm)} €` : "–" },
-          { label: "Miete / m²", value: wohnflaeche > 0 && standardCase.monthlyRent > 0 ? `${formatAcc(standardCase.monthlyRentPerSqm)} €` : "–" },
-          { label: "Cashflow / Monat", value: `${standardCase.cashFlowMonthly > 0 ? "+" : ""}${formatAcc(standardCase.cashFlowMonthly)} €`, tone: standardCase.cashFlowMonthly < 0 ? "negative" : standardCase.cashFlowMonthly > 0 ? "positive" : undefined },
-          { label: "Bankrate / Monat", value: `${formatAcc(standardResult.financing.annuityMonthly)} €` },
-        ]}
-        objectName={calc.objektname}
-        livingArea={calc.wohnflaeche}
-        purchasePrice={calc.kaufpreis}
-        isSaved={activePropertyIsSaved}
-        isSaving={isSaving}
-        isFlashActive={isFlashActive}
-        onObjectNameChange={(value) => updateCalc("objektname", value)}
-        onLivingAreaChange={(value) => updateCalc("wohnflaeche", value)}
-        onPurchasePriceChange={(value) => updateCalc("kaufpreis", value)}
-        onLivingAreaBlur={() => handleBlurCalc("wohnflaeche")}
-        onPurchasePriceBlur={() => handleBlurCalc("kaufpreis")}
-        onEnterKey={handleEnterKey}
-        onSync={syncFromCalcToRev}
-        onSave={handleSaveObject}
-      />
-
-      {exposeImportNotice && (
-        <div
-          role={exposeImportNotice.tone === "error" ? "alert" : "status"}
-          aria-live="polite"
-          style={{
-            display: 'flex', alignItems: 'center', gap: '0.5rem', width: 'fit-content', maxWidth: '100%',
-            margin: '0.7rem 0 0 auto', padding: '0.5rem 0.75rem', borderRadius: '10px',
-            fontSize: '0.78rem', fontWeight: 600,
-            color: exposeImportNotice.tone === "success" ? 'var(--success-color)' : 'var(--danger-color)',
-            background: exposeImportNotice.tone === "success" ? 'rgba(16, 185, 129, 0.10)' : 'rgba(239, 68, 68, 0.10)',
-            border: `1px solid ${exposeImportNotice.tone === "success" ? 'rgba(16, 185, 129, 0.30)' : 'rgba(239, 68, 68, 0.30)'}`,
-          }}
-        >
-          <span aria-hidden="true">{exposeImportNotice.tone === "success" ? '✓' : '!'}</span>
-          <span>{exposeImportNotice.text}</span>
-        </div>
-      )}
-
-      {activeTab === 'premium' && !isPremiumUnlocked && (
-        <PremiumAccessPanel
-          selectedPlan={selectedPremiumPlan}
-          notice={premiumNotice}
-          onPlanChange={(plan) => {
-            setSelectedPremiumPlan(plan);
-            setPremiumNotice(null);
-          }}
-          onUnlock={handlePremiumUnlock}
-        />
-      )}
-
-      {activeTab === 'premium' && isPremiumUnlocked && (
-        <PremiumAnalysisPanel
-          key={`${calc.objektname}-${calc.kaufpreis}-${calc.wohnflaeche}-${premiumDraftRevision}`}
-          plan={selectedPremiumPlan}
-          seed={{
-            objectName: calc.objektname,
-            purchasePrice: kaufpreis,
-            livingArea: wohnflaeche,
-            yearBuilt: parseNumber(calc.baujahr),
-            monthlyRent: parseNumber(calc.mietePA) / 12,
-            federalState: calc.bundesland,
-            notaryPercent: parseNumber(calc.notarProzent),
-            brokerPercent: parseNumber(calc.maklerProzent),
-            hasBroker: calc.hasMakler,
-            maintenancePerSqmMonthly: parseNumber(calc.instandhaltungQm),
-            managementMonthly: parseNumber(calc.verwaltungPm),
-            reserveMonthly: parseNumber(calc.ruecklagePm),
-            ...ownerCosts,
-            equityAmount: eigenkapital,
-            interestPercent: zins,
-            repaymentPercent: tilgung,
-          }}
-          initialInput={premiumInput ?? defaultPremiumInput}
-          exposeFacts={exposeFacts}
-          onInputChange={setPremiumInput}
-          onBackToPlans={() => setIsPremiumUnlocked(false)}
-        />
-      )}
-
-      {activeTab === 'standard' && (
-        <div id="standard-panel" role="tabpanel" aria-labelledby="standard-tab" className="dashboard-layout">
-
-          {/* LINKS: EINGABEN */}
-          <CollapsibleSection
-            title="Kalkulation"
-            icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="8" y1="10" x2="10" y2="10"></line><line x1="14" y1="10" x2="16" y2="10"></line><line x1="8" y1="14" x2="10" y2="14"></line><line x1="14" y1="14" x2="16" y2="14"></line><line x1="8" y1="18" x2="16" y2="18"></line></svg>}
+        {exposeImportNotice && (
+          <div
+            className={`ic-toast ic-toast--${exposeImportNotice.tone}`}
+            role={exposeImportNotice.tone === "error" ? "alert" : "status"}
+            aria-live="polite"
           >
-            <section className="glass-panel" style={{ padding: '1rem', borderRadius: 0, border: 'none', boxShadow: 'none' }}>
-              <div className="grid-layout">
+            {exposeImportNotice.tone === "success" ? (
+              <IconCircleCheck size={18} stroke={ICON_STROKE} aria-hidden="true" />
+            ) : (
+              <IconAlertTriangle size={18} stroke={ICON_STROKE} aria-hidden="true" />
+            )}
+            <span>{exposeImportNotice.text}</span>
+          </div>
+        )}
 
+        {activeTab === 'premium' && !isPremiumUnlocked && (
+          <PremiumAccessPanel
+            selectedPlan={selectedPremiumPlan}
+            notice={premiumNotice}
+            onPlanChange={(plan) => {
+              setSelectedPremiumPlan(plan);
+              setPremiumNotice(null);
+            }}
+            onUnlock={handlePremiumUnlock}
+          />
+        )}
 
+        {activeTab === 'premium' && isPremiumUnlocked && (
+          <PremiumAnalysisPanel
+            key={`${calc.objektname}-${calc.kaufpreis}-${calc.wohnflaeche}-${premiumDraftRevision}`}
+            plan={selectedPremiumPlan}
+            seed={{
+              objectName: calc.objektname,
+              purchasePrice: kaufpreis,
+              livingArea: wohnflaeche,
+              yearBuilt: parseNumber(calc.baujahr),
+              monthlyRent: parseNumber(calc.mietePA) / 12,
+              federalState: calc.bundesland,
+              notaryPercent: parseNumber(calc.notarProzent),
+              brokerPercent: parseNumber(calc.maklerProzent),
+              hasBroker: calc.hasMakler,
+              maintenancePerSqmMonthly: parseNumber(calc.instandhaltungQm),
+              managementMonthly: parseNumber(calc.verwaltungPm),
+              reserveMonthly: parseNumber(calc.ruecklagePm),
+              ...ownerCosts,
+              equityAmount: eigenkapital,
+              interestPercent: zins,
+              repaymentPercent: tilgung,
+            }}
+            initialInput={premiumInput ?? defaultPremiumInput}
+            exposeFacts={exposeFacts}
+            onInputChange={setPremiumInput}
+            onBackToPlans={() => setIsPremiumUnlocked(false)}
+          />
+        )}
 
-                <h3 className="cluster-title">1. Objektdaten</h3>
-                <div className="calculation-row">
-                  <div className="input-group input-required">
-                    <label htmlFor="purchase-price">Kaufpreis</label>
-                    <div className="input-wrapper">
-                      <input id="purchase-price" inputMode="decimal" type="text" value={calc.kaufpreis} onChange={(e) => updateCalc("kaufpreis", e.target.value)} onBlur={() => handleBlurCalc("kaufpreis")} onKeyDown={handleEnterKey} required aria-required="true" />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
+        {activeTab === 'standard' && (
+          <>
+            {/* Handy: Ergebnis bleibt beim Tippen im Blick */}
+            <a className={`ic-live ic-live--${overallTarget}`} href="#ergebnis">
+              <StatusBadge status={overallTarget} />
+              <span className="ic-live__value">
+                <strong>{formatEuro(cashFlowPM, { sign: true, rounded: true })}</strong> Cashflow
+              </span>
+              <span className="ic-live__value">
+                <strong>{hasRent ? formatPercent(bruttoRendite) : "–"}</strong> brutto
+              </span>
+            </a>
 
-                  <div className="input-group input-required">
-                    <label htmlFor="living-area">Wohnfläche</label>
-                    <div className="input-wrapper">
-                      <input id="living-area" inputMode="decimal" type="text" value={calc.wohnflaeche} onChange={(e) => updateCalc("wohnflaeche", e.target.value)} onBlur={() => handleBlurCalc("wohnflaeche")} onKeyDown={handleEnterKey} required aria-required="true" />
-                      <span className="input-suffix">m²</span>
-                    </div>
-                  </div>
-
-                  <div className="input-group" style={{ visibility: 'hidden' }}></div>
-                </div>
-
-
-
-                <h3 className="cluster-title">2. Kaufnebenkosten</h3>
-                <div className="calculation-row">
-                  <div className="input-group input-required">
-                    <label htmlFor="federal-state">Bundesland (Grunderwerbsteuer)</label>
-                    <div className="input-wrapper">
-                      <select
-                        id="federal-state"
-                        value={calc.bundesland}
-                        onChange={(e) => updateFederalState(e.target.value)}
-                        style={{ border: '1px solid var(--input-required-border)', background: 'var(--input-required-bg)', color: 'var(--input-required-text)', appearance: 'none', cursor: 'pointer' }}
-                      >
-                        {Object.keys(grunderwerbsteuer).sort().map(bl => (
-                          <option key={bl} value={bl}>{bl} ({formatAcc(grunderwerbsteuer[bl])}%)</option>
-                        ))}
-                      </select>
-                      <span className="input-suffix">▼</span>
-                    </div>
-                  </div>
-
-                  <div className="input-group output-calc">
-                    <label htmlFor="acquisition-costs">Gesamte NK <span style={{ fontWeight: 'bold' }}>- {formatAcc(gesamtNkProzent)}%</span></label>
-                    <div className="input-wrapper">
-                      <input id="acquisition-costs" type="text" readOnly value={formatAcc(nkEuro)} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="calculation-row">
-                  <div className="input-group input-optional">
-                    <label htmlFor="notary-percent">Notar</label>
-                    <div className="input-wrapper">
-                      <input
-                        id="notary-percent"
-                        inputMode="decimal"
-                        type="text"
-                        value={calc.notarProzent}
-                        onChange={(e) => updateCalc("notarProzent", e.target.value)}
-                        onBlur={() => handleBlurCalc("notarProzent")}
-                        readOnly={isNotarLocked}
-                        style={{
-                          opacity: isNotarLocked ? 0.7 : 1,
-                          transition: 'opacity 0.2s',
-                          background: isNotarLocked ? 'var(--bg-color)' : 'var(--input-optional-bg)'
-                        }}
-                        onKeyDown={handleEnterKey}
-                      />
-                      <button
-                        onClick={() => setIsNotarLocked(!isNotarLocked)}
-                        style={{
-                          position: 'absolute', right: '1.8rem', background: 'none', border: 'none',
-                          cursor: 'pointer', display: 'flex', alignItems: 'center', opacity: 0.6
-                        }}
-                        title={isNotarLocked ? "Klicken zum Entsperren" : "Klicken zum Sperren"}
-                      >
-                        {isNotarLocked ? (
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                        ) : (
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>
-                        )}
-                      </button>
-                      <span className="input-suffix">%</span>
-                    </div>
-                  </div>
-
-                  <div className="input-group input-optional">
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input id="has-broker" type="checkbox" checked={calc.hasMakler} onChange={(e) => updateCalc("hasMakler", e.target.checked)} style={{ width: '16px', height: '16px', accentColor: 'var(--accent-color)' }} />
-                      Maklerprovision
-                    </label>
-                    <div className="input-wrapper" style={{ opacity: calc.hasMakler ? 1 : 0.5, pointerEvents: calc.hasMakler ? 'auto' : 'none' }}>
-                      <input id="broker-percent" aria-label="Maklerprovision in Prozent" inputMode="decimal" type="text" value={calc.maklerProzent} onChange={(e) => updateCalc("maklerProzent", e.target.value)} onBlur={() => handleBlurCalc("maklerProzent")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">%</span>
-                    </div>
-                  </div>
-
-                  <div className="input-group output-calc">
-                    <label htmlFor="broker-amount">Maklerprovision (€)</label>
-                    <div className="input-wrapper" style={{ opacity: calc.hasMakler ? 1 : 0.5 }}>
-                      <input id="broker-amount" type="text" readOnly value={formatAcc(maklerEuro)} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="calculation-row financing-basis-row">
-                  <div className="input-group input-optional">
-                    <label htmlFor="equity-amount">Eigenkapital</label>
-                    <div className="input-wrapper">
-                      <input
-                        id="equity-amount"
-                        inputMode="decimal"
-                        type="text"
-                        value={calc.eigenkapital}
-                        onChange={(e) => updateCalc("eigenkapital", e.target.value)}
-                        onBlur={() => handleBlurCalc("eigenkapital")}
-                        onKeyDown={handleEnterKey}
-                        aria-describedby="equity-amount-help"
-                        placeholder="0,00"
-                      />
-                      <span className="input-suffix">€</span>
-                    </div>
-                    <small id="equity-amount-help" className="input-helper">
-                      Leer oder 0 € bedeutet: Kaufpreis und Nebenkosten werden vollständig finanziert.
-                    </small>
-                  </div>
-
-                  <div className="input-group output-calc">
-                    <label htmlFor="loan-amount">Darlehensbetrag</label>
-                    <div className="input-wrapper">
-                      <input id="loan-amount" type="text" readOnly value={formatAcc(darlehensbetrag)} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-
-                  <div className="input-group output-calc">
-                    <label htmlFor="financing-ratio">Finanzierungsquote</label>
-                    <div className="input-wrapper">
-                      <input id="financing-ratio" type="text" readOnly value={formatAcc(finanzierungsquote)} />
-                      <span className="input-suffix">%</span>
-                    </div>
-                    <small className="input-helper">Darlehen im Verhältnis zum reinen Kaufpreis.</small>
-                  </div>
-                </div>
-
-                <div className="financing-basis-note" role="status" aria-live="polite">
-                  <strong>
-                    {eingesetztesEigenkapital > 0 ? "Finanzierung mit Eigenkapital" : "Vollfinanzierung inklusive Nebenkosten"}
-                  </strong>
-                  <span>
-                    {formatAcc(eingesetztesEigenkapital)} € Eigenkapital · {formatAcc(darlehensbetrag)} € Darlehen
-                  </span>
-                </div>
-
-                <h3 className="cluster-title">3. Einnahmen (Kaltmiete)</h3>
-
-                <div className="calculation-row">
-                  <div className="input-group input-required">
-                    <label htmlFor="monthly-rent">Kaltmiete / Monat</label>
-                    <div className="input-wrapper">
-                      <input
-                        id="monthly-rent"
-                        inputMode="decimal"
-                        type="text"
-                        value={calc.mietePM}
-                        onChange={(e) => updateCalc("mietePM", e.target.value)}
-                        onBlur={() => handleBlurCalc("mietePM")}
-                        readOnly={isMietenRechnerOpen}
-                        style={{ background: isMietenRechnerOpen ? 'var(--bg-color)' : '', opacity: isMietenRechnerOpen ? 0.7 : 1 }}
-                        onKeyDown={handleEnterKey}
-                      />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-
-                  <div className="input-group input-required">
-                    <label htmlFor="annual-rent">Kaltmiete / p.a.</label>
-                    <div className="input-wrapper">
-                      <input
-                        id="annual-rent"
-                        inputMode="decimal"
-                        type="text"
-                        value={calc.mietePA}
-                        onChange={(e) => updateCalc("mietePA", e.target.value)}
-                        onBlur={() => handleBlurCalc("mietePA")}
-                        readOnly={isMietenRechnerOpen}
-                        style={{ background: isMietenRechnerOpen ? 'var(--bg-color)' : '', opacity: isMietenRechnerOpen ? 0.7 : 1 }}
-                        onKeyDown={handleEnterKey}
-                      />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-
-                  {/* Mieten-Rechner Toggle-Button in der dritten Spalte */}
-                  <div className="input-group">
-                    <span aria-hidden="true" style={{ visibility: 'hidden', minHeight: '1.5rem' }}>Einheiten</span>
+            <div id="standard-panel" className="ic-workspace">
+              <div className="ic-steps">
+                <StepCard
+                  number={1}
+                  title="Miete"
+                  interim={
+                    <>
+                      <Messlatte compact label="Bruttorendite" assessment={targetAssessments.grossYield} format={formatPercent} />
+                      <Interim label="Kaufpreisfaktor" value={hasRent ? `${formatAcc(kaufpreisFaktor)}-fach` : "–"} />
+                    </>
+                  }
+                >
+                  <CalcField
+                    id="monthly-rent"
+                    label="Kaltmiete / Monat"
+                    variant="required"
+                    suffix="€"
+                    value={calc.mietePM}
+                    onChange={(value) => updateCalc("mietePM", value)}
+                    onBlur={() => handleBlurCalc("mietePM")}
+                    onKeyDown={handleEnterKey}
+                    readOnly={isMietenRechnerOpen}
+                  />
+                  <CalcField
+                    id="annual-rent"
+                    label="Kaltmiete / Jahr"
+                    variant="required"
+                    suffix="€"
+                    value={calc.mietePA}
+                    onChange={(value) => updateCalc("mietePA", value)}
+                    onBlur={() => handleBlurCalc("mietePA")}
+                    onKeyDown={handleEnterKey}
+                    readOnly={isMietenRechnerOpen}
+                  />
+                  <div className="ic-field ic-field--action">
+                    <span className="ic-field__label" aria-hidden="true">Mehrere Einheiten</span>
                     <button
                       ref={toggleBtnRef}
+                      type="button"
                       onClick={toggleMietenRechner}
-                      className={`unit-rent-toggle ${mietenFeedbackSeen ? 'has-confirmation' : ''} ${mietenFeedbackActive ? 'is-confirmed' : ''}`}
-                      style={{
-                        background: 'var(--input-optional-bg)',
-                        border: '1px solid var(--accent-color)',
-                        color: 'var(--accent-color)',
-                        fontSize: '0.85rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '4px',
-                        padding: '0 0.8rem',
-                        borderRadius: '8px',
-                        fontWeight: 500,
-                        width: '100%',
-                        height: '38px'
-                      }}
+                      className={`ic-btn ic-btn--secondary ic-units__toggle${mietenFeedbackActive ? " is-confirmed" : ""}`}
+                      aria-expanded={isMietenRechnerOpen}
+                      aria-controls="unit-rents"
                     >
-                      <span>{isMietenRechnerOpen ? 'Einheiten einzeln ▲' : 'Einheiten einzeln ▼'}</span>
+                      <IconListNumbers size={18} stroke={ICON_STROKE} aria-hidden="true" />
+                      <span>Einzeln eintragen</span>
                       {mietenFeedbackSeen && (
-                        <span className="unit-rent-status" aria-label={`Werte übernommen: ${mietenSummeDisplay} Euro`}>
-                          <span className="unit-rent-total">{mietenSummeDisplay}</span>
-                          <span className="unit-rent-check">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="20 6 9 17 4 12"></polyline>
-                            </svg>
-                          </span>
+                        <span className="ic-units__sum" aria-label={`Werte übernommen: ${mietenSummeDisplay} Euro`}>
+                          <IconCheck size={14} stroke={2.5} aria-hidden="true" />
+                          {mietenSummeDisplay} €
                         </span>
                       )}
                     </button>
                   </div>
-                </div>
 
-                {isMietenRechnerOpen && (
-                  <div className="calculation-row" style={{ marginTop: '-0.5rem', marginBottom: '1.5rem' }}>
-                    <div style={{ visibility: 'hidden' }}></div>
-                    <div style={{ visibility: 'hidden' }}></div>
-
-                    <div
-                      ref={rechnerRef}
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.75rem',
-                        background: 'var(--input-optional-bg)',
-                        padding: '1rem',
-                        borderRadius: '12px',
-                        border: '1px solid var(--input-optional-border)',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-                        animation: 'fadeIn 0.3s ease-out',
-                        width: '100%',
-                        minWidth: 0
-                      }}>
-                      {/* Der Header mit "Einheiten Kalkulator" wurde entfernt, um Platz zu sparen. Die erste Einheit startet direkt hier. */}
-                      {mieten.map((miete, index) => (
-                        <div key={index} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                          <div className="input-wrapper" style={{ flex: 1 }}>
-                            <input
-                              ref={el => { mietenRefs.current[index] = el; }}
-                              type="text"
-                              placeholder={`Einheit ${index + 1}`}
-                              value={miete}
-                              maxLength={7}
-                              onChange={(e) => handleMieteChange(index, e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  if (index < mieten.length - 1) {
-                                    mietenRefs.current[index + 1]?.focus();
-                                  } else if (mieten.length < 10) {
-                                    addMiete();
+                  {isMietenRechnerOpen && (
+                    <div id="unit-rents" ref={rechnerRef} className="ic-units">
+                      <p className="ic-units__intro">Kaltmiete je Einheit im Monat. Die Summe wird oben übernommen.</p>
+                      <div className="ic-units__list">
+                        {mieten.map((miete, index) => (
+                          <div key={index} className="ic-units__row">
+                            <label className="sr-only" htmlFor={`unit-rent-${index}`}>Kaltmiete Einheit {index + 1}</label>
+                            <div className="ic-field__control">
+                              <input
+                                id={`unit-rent-${index}`}
+                                ref={(el) => { mietenRefs.current[index] = el; }}
+                                type="text"
+                                inputMode="decimal"
+                                placeholder={`Einheit ${index + 1}`}
+                                value={miete}
+                                maxLength={7}
+                                autoComplete="off"
+                                onChange={(e) => handleMieteChange(index, e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    if (index < mieten.length - 1) {
+                                      mietenRefs.current[index + 1]?.focus();
+                                    } else if (mieten.length < 10) {
+                                      addMiete();
+                                    }
                                   }
-                                }
-                              }}
-                              style={{ background: 'var(--bg-color)', border: '1px solid var(--input-optional-border)', fontSize: '0.85rem' }}
-                            />
-                            <span className="input-suffix">€</span>
+                                }}
+                              />
+                              <span className="ic-field__suffix" aria-hidden="true">€</span>
+                            </div>
+                            {mieten.length > 1 && (
+                              <button
+                                type="button"
+                                className="ic-btn ic-btn--ghost ic-btn--icon"
+                                onClick={() => removeMiete(index)}
+                                aria-label={`Einheit ${index + 1} entfernen`}
+                                title="Entfernen"
+                              >
+                                <IconX size={18} stroke={ICON_STROKE} aria-hidden="true" />
+                              </button>
+                            )}
                           </div>
-                          {mieten.length > 1 && (
-                            <button
-                              onClick={() => removeMiete(index)}
-                              style={{ background: 'var(--bg-color)', border: '1px solid var(--input-optional-border)', borderRadius: '8px', color: 'var(--danger-color)', cursor: 'pointer', padding: '0.4rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                              title="Entfernen"
-                            >
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                            </button>
-                          )}
-                        </div>
-                      ))}
-
+                        ))}
+                      </div>
                       {mieten.length < 10 && (
-                        <button
-                          onClick={addMiete}
-                          style={{
-                            padding: '0.6rem', background: 'var(--bg-color)',
-                            border: '1px dashed var(--accent-color)', borderRadius: '8px', color: 'var(--accent-color)',
-                            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
-                            fontSize: '0.8rem', fontWeight: 600, marginTop: '0.25rem', transition: 'all 0.2s'
-                          }}
-                          onMouseOver={(e) => e.currentTarget.style.background = 'var(--accent-color-light)'}
-                          onMouseOut={(e) => e.currentTarget.style.background = 'var(--bg-color)'}
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                        <button type="button" className="ic-btn ic-btn--quiet" onClick={addMiete}>
+                          <IconPlus size={16} stroke={ICON_STROKE} aria-hidden="true" />
                           Einheit hinzufügen
                         </button>
                       )}
                     </div>
-                  </div>
-                )}
+                  )}
+                </StepCard>
 
-                <h3 className="cluster-title">4. Mietpotenzial (ohne Renovierungskosten)</h3>
-                <p style={{
-                  gridColumn: '1 / -1', margin: '-0.4rem 0 0.7rem', color: 'var(--text-muted)',
-                  fontSize: '0.78rem', lineHeight: 1.45
-                }}>
-                  Diese Werte werden ausschließlich im Mietpotenzial der PDF-Auswertung verwendet. Sie verändern weder die Ist-Miete noch enthalten sie Renovierungskosten.
-                </p>
-                <div className="calculation-row">
-                  <div className="input-group input-optional">
-                    <label htmlFor="potential-rent-increase">Mietsteigerung Bestand</label>
-                    <div className="input-wrapper">
-                      <input id="potential-rent-increase" inputMode="decimal" type="text" value={calc.potenzialMietsteigerung} onChange={(e) => updateCalc("potenzialMietsteigerung", e.target.value)} onBlur={() => handleBlurCalc("potenzialMietsteigerung")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">%</span>
+                <StepCard
+                  number={2}
+                  title="Kaufnebenkosten"
+                  interim={
+                    <>
+                      <Interim label={`Nebenkosten (${formatPercent(gesamtNkProzent)})`} value={formatEuro(nkEuro, { rounded: true })} />
+                      <Interim label="Gesamtinvestition" value={formatEuro(summeGesamt, { rounded: true })} />
+                    </>
+                  }
+                >
+                  <div className="ic-field ic-field--required">
+                    <label className="ic-field__label" htmlFor="federal-state">Bundesland</label>
+                    <div className="ic-field__control ic-field__control--select">
+                      <select id="federal-state" value={calc.bundesland} onChange={(e) => updateFederalState(e.target.value)}>
+                        {Object.keys(grunderwerbsteuer).sort().map((bl) => (
+                          <option key={bl} value={bl}>{bl} ({formatAcc(grunderwerbsteuer[bl])} %)</option>
+                        ))}
+                      </select>
+                      <IconChevronDown className="ic-field__chevron" size={18} stroke={ICON_STROKE} aria-hidden="true" />
                     </div>
-                    <small className="input-helper">Voreinstellung: 15 %, jederzeit anpassbar.</small>
+                    <small className="ic-field__helper">Bestimmt die Grunderwerbsteuer.</small>
                   </div>
-                  <div className="input-group input-optional">
-                    <label htmlFor="potential-vacancy">Leerstand reaktiviert / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="potential-vacancy" inputMode="decimal" type="text" value={calc.potenzialLeerstandPm} onChange={(e) => updateCalc("potenzialLeerstandPm", e.target.value)} onBlur={() => handleBlurCalc("potenzialLeerstandPm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                  <div className="input-group input-optional">
-                    <label htmlFor="potential-parking">Stellplätze / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="potential-parking" inputMode="decimal" type="text" value={calc.potenzialStellplaetzePm} onChange={(e) => updateCalc("potenzialStellplaetzePm", e.target.value)} onBlur={() => handleBlurCalc("potenzialStellplaetzePm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="calculation-row">
-                  <div className="input-group input-optional">
-                    <label htmlFor="potential-solar">PV / Solar / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="potential-solar" inputMode="decimal" type="text" value={calc.potenzialSolarPm} onChange={(e) => updateCalc("potenzialSolarPm", e.target.value)} onBlur={() => handleBlurCalc("potenzialSolarPm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                  <div className="input-group input-optional">
-                    <label htmlFor="potential-other">Sonstige Einnahmen / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="potential-other" inputMode="decimal" type="text" value={calc.potenzialSonstigePm} onChange={(e) => updateCalc("potenzialSonstigePm", e.target.value)} onBlur={() => handleBlurCalc("potenzialSonstigePm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                  <div className="input-group output-calc">
-                    <label htmlFor="potential-total">Potenzial-Miete / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="potential-total" type="text" readOnly value={formatAcc(potenzialMietePm)} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                </div>
 
-                <h3 className="cluster-title">5. Laufende, nicht umlagefähige Kosten</h3>
-                <div className="calculation-row">
-                  <div className="input-group input-optional">
-                    <label htmlFor="maintenance-monthly">Instandhaltung / m² / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="maintenance-monthly" inputMode="decimal" type="text" value={calc.instandhaltungQm} onChange={(e) => updateCalc("instandhaltungQm", e.target.value)} onBlur={() => handleBlurCalc("instandhaltungQm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                  <div className="input-group input-optional">
-                    <label htmlFor="management-monthly">Verwaltung / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="management-monthly" inputMode="decimal" type="text" value={calc.verwaltungPm} onChange={(e) => updateCalc("verwaltungPm", e.target.value)} onBlur={() => handleBlurCalc("verwaltungPm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                  <div className="input-group input-optional">
-                    <label htmlFor="reserve-monthly">Rücklage / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="reserve-monthly" inputMode="decimal" type="text" value={calc.ruecklagePm} onChange={(e) => updateCalc("ruecklagePm", e.target.value)} onBlur={() => handleBlurCalc("ruecklagePm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="calculation-row">
-                  <div className="input-group input-optional">
-                    <label htmlFor="calc-owner-hoa">Nicht umlagefähiges Hausgeld / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="calc-owner-hoa" inputMode="decimal" type="text" value={calc.hausgeldNichtUmlagefaehigPm} onChange={(e) => updateCalc("hausgeldNichtUmlagefaehigPm", e.target.value)} onBlur={() => handleBlurCalc("hausgeldNichtUmlagefaehigPm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                    <small>Nur den Restbetrag nach Abzug bereits separat erfasster Verwaltung, Rücklage und Instandhaltung eintragen.</small>
-                  </div>
-                  <div className="input-group input-optional">
-                    <label htmlFor="calc-owner-other">Sonstige Eigentümerkosten / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="calc-owner-other" inputMode="decimal" type="text" value={calc.sonstigeEigentuemerKostenPm} onChange={(e) => updateCalc("sonstigeEigentuemerKostenPm", e.target.value)} onBlur={() => handleBlurCalc("sonstigeEigentuemerKostenPm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                    <small>Nur zusätzliche laufende Kosten erfassen, die in keinem anderen Feld enthalten sind.</small>
-                  </div>
-                </div>
-
-                <h3 className="cluster-title">6. Finanzierung</h3>
-                <div className="calculation-row">
-                  <div className="input-group input-optional">
-                    <label htmlFor="interest-percent">Zins</label>
-                    <div className="input-wrapper">
-                      <input id="interest-percent" inputMode="decimal" type="text" value={calc.zins} onChange={(e) => updateCalc("zins", e.target.value)} onBlur={() => handleBlurCalc("zins")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">%</span>
-                    </div>
-                  </div>
-                  <div className="input-group input-optional">
-                    <label htmlFor="repayment-percent">Tilgung</label>
-                    <div className="input-wrapper">
-                      <input id="repayment-percent" inputMode="decimal" type="text" value={calc.tilgung} onChange={(e) => updateCalc("tilgung", e.target.value)} onBlur={() => handleBlurCalc("tilgung")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">%</span>
-                    </div>
-                  </div>
-                  <div className="input-group output-calc">
-                    <label htmlFor="bank-rate-monthly">Rate an die Bank / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="bank-rate-monthly" type="text" readOnly value={formatAcc(standardResult.financing.annuityMonthly)} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                    <small className="input-helper">Zins + Tilgung, ohne Sondertilgungen.</small>
-                  </div>
-                </div>
-
-              </div>
-            </section>
-          </CollapsibleSection>
-
-
-
-          <CollapsibleSection
-            title="Ergebnisse & Rendite"
-            icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>}
-            badge={hasEquity ? `${formatAcc(roe)}% CoC` : undefined}
-          >
-            <section className="results-sticky">
-              <div className="glass-panel" style={{ padding: '1rem', background: 'var(--output-calc-bg)', border: 'none', borderRadius: 0, boxShadow: 'none' }}>
-                <div className="investment-summary">
-                  <div className="investment-summary__primary">
-                    <div>
-                      <div className="investment-summary__title">
-                        <span className="label">Gesamt-Investition</span>
-                        <InfoTooltip
-                          id="gesamt"
-                          title="Gesamt-Investition"
-                          text="Kaufpreis + alle Kaufnebenkosten (Grunderwerbsteuer, Notar, Makler). Dies ist der Betrag, den du insgesamt finanzieren oder aufbringen musst."
-                          activeId={activeTooltip}
-                          onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
-                        />
-                      </div>
-                      <span className="investment-summary__value">
-                        {formatAcc(summeGesamt)} €
-                      </span>
-                    </div>
-
-                    <div className="investment-summary__actions">
+                  <CalcField
+                    id="notary-percent"
+                    label="Notar und Grundbuch"
+                    suffix="%"
+                    value={calc.notarProzent}
+                    onChange={(value) => updateCalc("notarProzent", value)}
+                    onBlur={() => handleBlurCalc("notarProzent")}
+                    onKeyDown={handleEnterKey}
+                    readOnly={isNotarLocked}
+                    action={
                       <button
                         type="button"
-                        className={`deal-indicator deal-indicator--${dealTone} tooltip-container tooltip-trigger`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setActiveTooltip(activeTooltip === 'dealcheck' ? null : 'dealcheck');
-                        }}
-                        aria-label={`${dealLabel}: Szenario-Einordnung anzeigen`}
-                        aria-expanded={activeTooltip === 'dealcheck'}
-                        aria-controls="dealcheck-tooltip"
+                        className="ic-field__action"
+                        onClick={() => setIsNotarLocked(!isNotarLocked)}
+                        aria-pressed={!isNotarLocked}
+                        aria-label={isNotarLocked ? "Notarkosten zum Bearbeiten entsperren" : "Notarkosten sperren"}
+                        title={isNotarLocked ? "Entsperren" : "Sperren"}
                       >
-                        <span className="deal-indicator__icon-shell" aria-hidden="true">
-                          <DealStatusIcon
-                            size={28}
-                            stroke={1.8}
-                            className={dealTone === 'neutral' ? 'deal-indicator__icon--neutral' : undefined}
-                          />
-                        </span>
-
-                        <span
-                          id="dealcheck-tooltip"
-                          role="tooltip"
-                          className={`tooltip-text deal-indicator__tooltip ${activeTooltip === 'dealcheck' ? 'is-active' : ''}`}
-                        >
-                          <strong>Einordnung des Szenarios</strong><br /><br />
-                          <span className="deal-indicator__tooltip-status">{dealLabel}</span><br />
-                          {!hasEquity
-                            ? `Ohne Eigenkapital ist die Cash-on-Cash-Rendite nicht berechenbar. Der aktuelle Cashflow beträgt ${formatAcc(cashFlowPM)} € pro Monat.`
-                            : `Die Cash-on-Cash-Rendite beträgt ${formatAcc(roe)} %. Der aktuelle Cashflow liegt bei ${formatAcc(cashFlowPM)} € pro Monat.`}
+                        <span className="ic-swap" data-state={isNotarLocked ? "a" : "b"}>
+                          <IconLock size={16} stroke={ICON_STROKE} aria-hidden="true" />
+                          <IconLockOpen size={16} stroke={ICON_STROKE} aria-hidden="true" />
                         </span>
                       </button>
-                      <InvestmentReportButton data={investmentReportData} />
-                    </div>
-                  </div>
-                </div>
+                    }
+                  />
 
-                {/* Rendite-Analyse Inline */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.75rem', marginBottom: '1rem', borderBottom: '1px solid var(--glass-border)', paddingBottom: '1rem' }}>
-                  {hasEquity && (
-                    <div className="result-card" style={{ padding: '0.75rem', border: '1px solid var(--accent-color)', background: 'rgba(255,255,255,0.08)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                        <span className="label" style={{ color: 'var(--accent-color)', fontWeight: 700, fontSize: '0.85rem', margin: 0 }}>
-                          Cash-on-Cash-Rendite
-                        </span>
-                        <InfoTooltip
-                          id="roe"
-                          title="Cash-on-Cash-Rendite"
-                          text="Berechnung: Jahrescashflow nach laufenden Kosten und Annuität geteilt durch das tatsächlich eingetragene Eigenkapital."
-                          activeId={activeTooltip}
-                          onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
-                        />
-                      </div>
-                      <span className={`value ${roe >= 0 ? 'positive' : 'negative'}`} style={{ fontSize: '1.5rem' }}>
-                        {formatAcc(roe)} %
-                      </span>
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                        auf {formatAcc(eingesetztesEigenkapital)} € Eigenkapital
-                      </span>
-                    </div>
-                  )}
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                    <div className="result-card" style={{ padding: '0.5rem', background: 'rgba(255,255,255,0.08)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span className="label" style={{ fontSize: '0.7rem', margin: 0 }}>Brutto-Rendite</span>
-                        <InfoTooltip
-                          id="brutto"
-                          title="Brutto-Mietrendite"
-                          text="Berechnung: (Jahreskaltmiete / Kaufpreis) * 100. Einfacher Vergleichswert, berücksichtigt keine Nebenkosten."
-                          activeId={activeTooltip}
-                          onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
-                        />
-                      </div>
-                      <span className="value" style={{ fontSize: '1rem' }}>{formatAcc(bruttoRendite)} %</span>
-                    </div>
-                    <div className="result-card" style={{ padding: '0.5rem', background: 'rgba(255,255,255,0.08)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span className="label" style={{ fontSize: '0.7rem', margin: 0 }}>Netto-Rendite</span>
-                        <InfoTooltip
-                          id="netto"
-                          title="Netto-Mietrendite"
-                          text="Berechnung: Jahreskaltmiete minus Instandhaltung, Verwaltung und Rücklage, geteilt durch die Gesamt-Investition. Leerstand und Steuern sind nicht enthalten."
-                          activeId={activeTooltip}
-                          onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
-                        />
-                      </div>
-                      <span className="value" style={{ fontSize: '1rem' }}>{formatAcc(nettoRendite)} %</span>
-                    </div>
-                  </div>
-
-                  <div className="result-card" style={{ padding: '0.5rem', background: 'rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span className="label" style={{ margin: 0, fontSize: '0.8rem' }}>Kaufpreis-Faktor</span>
-                      <InfoTooltip
-                        id="faktor"
-                        title="Kaufpreis-Faktor"
-                        text="Berechnung: Kaufpreis / Jahreskaltmiete. Gibt an, nach wie vielen Jahren sich der Kaufpreis durch die Miete amortisiert hat."
-                        activeId={activeTooltip}
-                        onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
+                  <div className={`ic-field ic-field--optional${calc.hasMakler ? "" : " is-disabled"}`}>
+                    <label className="ic-field__label ic-check">
+                      <input id="has-broker" type="checkbox" checked={calc.hasMakler} onChange={(e) => updateCalc("hasMakler", e.target.checked)} />
+                      Maklerprovision
+                    </label>
+                    <div className="ic-field__control">
+                      <input
+                        id="broker-percent"
+                        aria-label="Maklerprovision in Prozent"
+                        aria-describedby="broker-amount"
+                        inputMode="decimal"
+                        type="text"
+                        value={calc.maklerProzent}
+                        disabled={!calc.hasMakler}
+                        autoComplete="off"
+                        onChange={(e) => updateCalc("maklerProzent", e.target.value)}
+                        onBlur={() => handleBlurCalc("maklerProzent")}
+                        onKeyDown={handleEnterKey}
                       />
+                      <span className="ic-field__suffix" aria-hidden="true">%</span>
                     </div>
-                    <span className="value" style={{ fontSize: '1.1rem', color: 'var(--accent-color)' }}>{formatAcc(kaufpreisFaktor)}x</span>
+                    <small id="broker-amount" className="ic-field__helper">
+                      {calc.hasMakler ? `entspricht ${formatEuro(maklerEuro, { rounded: true })}` : "ohne Makler"}
+                    </small>
                   </div>
-                </div>
+                </StepCard>
 
-                <div className="metric-summary" aria-label="Laufende Kosten und Netto-Mietertrag">
-                  <div>
-                    <span>Laufende Kosten / Monat</span>
-                    <strong>-{formatAcc(laufendeKostenPM)} €</strong>
-                  </div>
-                  <div>
-                    <span>Netto-Mietertrag / Monat</span>
-                    <strong>{formatAcc(standardCase.noiMonthly)} €</strong>
-                  </div>
-                </div>
-
-                {/* Zwei Spalten für CashFlow */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                  <div className="result-card" style={{ padding: '1rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span className="label" style={{ margin: 0 }}>CF / Monat</span>
-                      <InfoTooltip
-                        id="cfpm"
-                        title="Cashflow pro Monat"
-                        text="Monatliche Kaltmiete minus laufende nicht umlagefähige Kosten und Annuität (Zins + Tilgung)."
-                        activeId={activeTooltip}
-                        onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
+                <StepCard
+                  number={3}
+                  title="Laufende Kosten"
+                  note="nicht umlagefähig"
+                  interim={
+                    <>
+                      <Messlatte compact label="Nettorendite" assessment={targetAssessments.netYield} format={formatPercent} />
+                      <Interim label="Kosten / Monat" value={formatEuro(laufendeKostenPM)} />
+                    </>
+                  }
+                  more={
+                    <>
+                      <CalcField
+                        id="calc-owner-hoa"
+                        label="Hausgeld, nicht umlagefähig / Monat"
+                        suffix="€"
+                        value={calc.hausgeldNichtUmlagefaehigPm}
+                        onChange={(value) => updateCalc("hausgeldNichtUmlagefaehigPm", value)}
+                        onBlur={() => handleBlurCalc("hausgeldNichtUmlagefaehigPm")}
+                        onKeyDown={handleEnterKey}
+                        helper="Nur den Rest eintragen, der nicht schon als Verwaltung, Rücklage oder Instandhaltung erfasst ist."
                       />
-                    </div>
-                    <span className={`value ${cashFlowPM >= 0 ? 'positive' : 'negative'}`} style={{ fontSize: '1.15rem', whiteSpace: 'nowrap' }}>
-                      {cashFlowPM >= 0 ? '+' : ''}{formatAcc(cashFlowPM)} €
-                    </span>
-                  </div>
-                  <div className="result-card" style={{ padding: '1rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span className="label" style={{ margin: 0 }}>CF / Jahr</span>
-                      <InfoTooltip
-                        id="cfpa"
-                        title="Cashflow pro Jahr"
-                        text="Jahreskaltmiete minus laufende nicht umlagefähige Kosten und jährliche Annuität. Leerstand und Steuern sind nicht enthalten."
-                        activeId={activeTooltip}
-                        onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
+                      <CalcField
+                        id="calc-owner-other"
+                        label="Sonstige Eigentümerkosten / Monat"
+                        suffix="€"
+                        value={calc.sonstigeEigentuemerKostenPm}
+                        onChange={(value) => updateCalc("sonstigeEigentuemerKostenPm", value)}
+                        onBlur={() => handleBlurCalc("sonstigeEigentuemerKostenPm")}
+                        onKeyDown={handleEnterKey}
+                        helper="Nur Kosten, die in keinem anderen Feld stehen."
                       />
-                    </div>
-                    <span className={`value ${cashFlowPA >= 0 ? 'positive' : 'negative'}`} style={{ fontSize: '1.15rem', whiteSpace: 'nowrap' }}>
-                      {cashFlowPA >= 0 ? '+' : ''}{formatAcc(cashFlowPA)} €
-                    </span>
-                  </div>
-                </div>
+                    </>
+                  }
+                  moreLabel="Hausgeld und sonstige Kosten"
+                >
+                  <CalcField
+                    id="maintenance-monthly"
+                    label="Instandhaltung / m² / Monat"
+                    suffix="€"
+                    value={calc.instandhaltungQm}
+                    onChange={(value) => updateCalc("instandhaltungQm", value)}
+                    onBlur={() => handleBlurCalc("instandhaltungQm")}
+                    onKeyDown={handleEnterKey}
+                  />
+                  <CalcField
+                    id="management-monthly"
+                    label="Verwaltung / Monat"
+                    suffix="€"
+                    value={calc.verwaltungPm}
+                    onChange={(value) => updateCalc("verwaltungPm", value)}
+                    onBlur={() => handleBlurCalc("verwaltungPm")}
+                    onKeyDown={handleEnterKey}
+                  />
+                  <CalcField
+                    id="reserve-monthly"
+                    label="Rücklage / Monat"
+                    suffix="€"
+                    value={calc.ruecklagePm}
+                    onChange={(value) => updateCalc("ruecklagePm", value)}
+                    onBlur={() => handleBlurCalc("ruecklagePm")}
+                    onKeyDown={handleEnterKey}
+                  />
+                </StepCard>
 
-                {/* Zwei Kacheln für m²-Preise */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                  <div className="result-card" style={{ padding: '0.8rem', background: 'var(--bg-color)', border: '1px solid var(--input-optional-border)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span className="label" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>Miete / m²</span>
-                      <InfoTooltip
-                        id="mieteqm"
-                        title="Mietpreis pro m²"
-                        text="Kaltmiete pro Monat dividiert durch die Wohnfläche. Wichtig für den Marktabgleich."
-                        activeId={activeTooltip}
-                        onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
+                <StepCard
+                  number={4}
+                  title="Finanzierung"
+                  interim={
+                    <>
+                      <Messlatte
+                        compact
+                        label="Cashflow / Monat"
+                        assessment={targetAssessments.cashFlowMonthly}
+                        format={(value) => formatEuro(value, { sign: true, rounded: true })}
                       />
-                    </div>
-                    <span className="value" style={{ fontSize: '1.1rem', color: 'var(--text-main)', whiteSpace: 'nowrap' }}>
-                      {formatAcc(mietpreisQm)} €
-                    </span>
-                  </div>
-                  <div className="result-card" style={{ padding: '0.8rem', background: 'var(--bg-color)', border: '1px solid var(--input-optional-border)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span className="label" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>Kaufpreis / m²</span>
-                      <InfoTooltip
-                        id="preisqm"
-                        title="Kaufpreis pro m²"
-                        text="Reiner Kaufpreis dividiert durch die Wohnfläche. Kaufnebenkosten und zusätzliche Investitionen sind hier nicht enthalten."
-                        activeId={activeTooltip}
-                        onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
-                      />
-                    </div>
-                    <span className="value" style={{ fontSize: '1.1rem', color: 'var(--text-main)', whiteSpace: 'nowrap' }}>
-                      {formatAcc(kaufpreisQm)} €
-                    </span>
-                  </div>
-                </div>
+                      <Interim label="Bankrate / Monat" value={formatEuro(standardResult.financing.annuityMonthly)} />
+                    </>
+                  }
+                >
+                  <CalcField
+                    id="equity-amount"
+                    label="Eigenkapital"
+                    suffix="€"
+                    placeholder="0,00"
+                    value={calc.eigenkapital}
+                    onChange={(value) => updateCalc("eigenkapital", value)}
+                    onBlur={() => handleBlurCalc("eigenkapital")}
+                    onKeyDown={handleEnterKey}
+                    helper={
+                      eingesetztesEigenkapital > 0
+                        ? `Darlehen ${formatEuro(darlehensbetrag, { rounded: true })} (${formatPercent(finanzierungsquote)} vom Kaufpreis)`
+                        : `Leer = Vollfinanzierung: Darlehen ${formatEuro(darlehensbetrag, { rounded: true })}`
+                    }
+                  />
+                  <CalcField
+                    id="interest-percent"
+                    label="Zins"
+                    suffix="%"
+                    value={calc.zins}
+                    onChange={(value) => updateCalc("zins", value)}
+                    onBlur={() => handleBlurCalc("zins")}
+                    onKeyDown={handleEnterKey}
+                  />
+                  <CalcField
+                    id="repayment-percent"
+                    label="Tilgung"
+                    suffix="%"
+                    value={calc.tilgung}
+                    onChange={(value) => updateCalc("tilgung", value)}
+                    onBlur={() => handleBlurCalc("tilgung")}
+                    onKeyDown={handleEnterKey}
+                    helper="Rate = Zins + Tilgung, ohne Sondertilgung."
+                  />
+                </StepCard>
 
-                {/* Bankabtrag Kacheln */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '1rem' }}>
-                  <div className="result-card" style={{ padding: '0.8rem', background: 'var(--bg-color)', border: '1px solid var(--input-optional-border)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span className="label" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>Zins / Mo.</span>
-                      <InfoTooltip
-                        id="zinsmo"
-                        title="Zinsanteil pro Monat"
-                        text="Der Teil der Bankrate, der als reine Kosten für das Darlehen anfällt."
-                        activeId={activeTooltip}
-                        onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
-                      />
-                    </div>
-                    <span className="value" style={{ fontSize: '1.1rem', color: 'var(--danger-color)', whiteSpace: 'nowrap' }}>
-                      -{formatAcc(zinsEuroPA / 12)} €
-                    </span>
-                  </div>
-                  <div className="result-card" style={{ padding: '0.8rem', background: 'var(--bg-color)', border: '1px solid var(--input-optional-border)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span className="label" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>Tilgung / Mo.</span>
-                      <InfoTooltip
-                        id="tilgungmo"
-                        title="Tilgung pro Monat"
-                        text="Der Teil der Bankrate, der dein Darlehen reduziert — also dein monatlicher Vermögensaufbau."
-                        activeId={activeTooltip}
-                        onToggle={(id) => setActiveTooltip(activeTooltip === id ? null : id)}
-                      />
-                    </div>
-                    <span className="value" style={{ fontSize: '1.1rem', color: 'var(--success-color)', whiteSpace: 'nowrap' }}>
-                      +{formatAcc(tilgungEuroPA / 12)} €
-                    </span>
-                  </div>
-                </div>
-
-                {/* Kreisdiagramm: Miet-Verwendung */}
-                <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '1rem', display: 'flex', flexDirection: 'column' }}>
-                  <span className="label" style={{ fontSize: '0.85rem', color: 'var(--text-main)', marginBottom: '0.75rem', fontWeight: 700 }}>Miet-Verwendung (monatlich)</span>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                    <div style={{
-                      position: 'relative', width: '90px', height: '90px', borderRadius: '50%',
-                      background: mietePA > 0
-                        ? `conic-gradient(var(--warning-color) 0% ${degKosten}%, var(--danger-color) ${degKosten}% ${degZins}%, var(--accent-color) ${degZins}% ${degTilgung}%, var(--success-color) ${degTilgung}% ${degCF}%, var(--border) ${degCF}% 100%)`
-                        : '#eee',
-                      flexShrink: 0
-                    }}>
-                      {/* Donut Hole */}
-                      <div style={{ position: 'absolute', top: '22%', left: '22%', width: '56%', height: '56%', background: 'var(--output-calc-bg)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                        {formatRounded(mietePmSzenario)} €
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem' }}>
-                        <div style={{ width: '10px', height: '10px', background: 'var(--warning-color)', borderRadius: '2px' }}></div>
-                        <div style={{ flex: 1 }}>Laufende Kosten</div>
-                        <div style={{ fontWeight: 600 }}>{Math.round(kostenAnteil)}%</div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem' }}>
-                        <div style={{ width: '10px', height: '10px', background: 'var(--danger-color)', borderRadius: '2px' }}></div>
-                        <div style={{ flex: 1 }}>Zinsen</div>
-                        <div style={{ fontWeight: 600 }}>{Math.round(zinsAnteil)}%</div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem' }}>
-                        <div style={{ width: '10px', height: '10px', background: 'var(--accent-color)', borderRadius: '2px' }}></div>
-                        <div style={{ flex: 1 }}>Tilgung</div>
-                        <div style={{ fontWeight: 600 }}>{Math.round(tilgungAnteil)}%</div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem' }}>
-                        <div style={{ width: '10px', height: '10px', background: 'var(--success-color)', borderRadius: '2px' }}></div>
-                        <div style={{ flex: 1 }}>Cashflow</div>
-                        <div style={{ fontWeight: 600 }}>{Math.round(cashflowAnteil)}%</div>
-                      </div>
-                      {deckungslueckePA > 0 && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--danger-color)' }}>
-                          <div style={{ width: '10px', height: '10px', background: 'transparent', border: '1px solid var(--danger-color)', borderRadius: '2px' }}></div>
-                          <div style={{ flex: 1 }}>Deckungslücke</div>
-                          <div style={{ fontWeight: 700 }}>{formatAcc(deckungslueckePA / 12)} €</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div style={{ marginTop: '0.75rem', fontSize: '0.7rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                    Vermögensaufbau (Tilgung): {formatAcc(tilgungPM)} € / Monat
-                    {tilgungAusMietePA < tilgungEuroPA && `, davon ${formatAcc(tilgungAusMietePA / 12)} € aus der Miete gedeckt`}
-                  </div>
-                </div>
-
+                <StepCard
+                  number={5}
+                  title="Mietpotenzial"
+                  note="optional, nur für die PDF-Auswertung"
+                  collapsible
+                  defaultOpen={false}
+                  interim={<Interim label="Potenzial-Miete / Monat" value={formatEuro(potenzialMietePm)} />}
+                >
+                  <p className="ic-step__lead">
+                    Diese Werte fließen nur in das Mietpotenzial der PDF-Auswertung. Sie ändern die Ist-Miete nicht und enthalten keine Renovierungskosten.
+                  </p>
+                  <CalcField
+                    id="potential-rent-increase"
+                    label="Mietsteigerung Bestand"
+                    suffix="%"
+                    value={calc.potenzialMietsteigerung}
+                    onChange={(value) => updateCalc("potenzialMietsteigerung", value)}
+                    onBlur={() => handleBlurCalc("potenzialMietsteigerung")}
+                    onKeyDown={handleEnterKey}
+                    helper="Vorbelegt mit 15 %."
+                  />
+                  <CalcField
+                    id="potential-vacancy"
+                    label="Leerstand reaktiviert / Monat"
+                    suffix="€"
+                    value={calc.potenzialLeerstandPm}
+                    onChange={(value) => updateCalc("potenzialLeerstandPm", value)}
+                    onBlur={() => handleBlurCalc("potenzialLeerstandPm")}
+                    onKeyDown={handleEnterKey}
+                  />
+                  <CalcField
+                    id="potential-parking"
+                    label="Stellplätze / Monat"
+                    suffix="€"
+                    value={calc.potenzialStellplaetzePm}
+                    onChange={(value) => updateCalc("potenzialStellplaetzePm", value)}
+                    onBlur={() => handleBlurCalc("potenzialStellplaetzePm")}
+                    onKeyDown={handleEnterKey}
+                  />
+                  <CalcField
+                    id="potential-solar"
+                    label="PV / Solar / Monat"
+                    suffix="€"
+                    value={calc.potenzialSolarPm}
+                    onChange={(value) => updateCalc("potenzialSolarPm", value)}
+                    onBlur={() => handleBlurCalc("potenzialSolarPm")}
+                    onKeyDown={handleEnterKey}
+                  />
+                  <CalcField
+                    id="potential-other"
+                    label="Sonstige Einnahmen / Monat"
+                    suffix="€"
+                    value={calc.potenzialSonstigePm}
+                    onChange={(value) => updateCalc("potenzialSonstigePm", value)}
+                    onBlur={() => handleBlurCalc("potenzialSonstigePm")}
+                    onKeyDown={handleEnterKey}
+                  />
+                </StepCard>
               </div>
-            </section>
-          </CollapsibleSection>
+
+              <StandardResultPanel
+                values={{
+                  hasRent,
+                  monthlyRent: mietePmSzenario,
+                  cashFlowMonthly: cashFlowPM,
+                  cashFlowAnnual: cashFlowPA,
+                  totalInvestment: summeGesamt,
+                  loan: darlehensbetrag,
+                  equity: eingesetztesEigenkapital,
+                  rateMonthly: standardResult.financing.annuityMonthly,
+                  purchaseFactor: kaufpreisFaktor,
+                  pricePerSqm: kaufpreisQm,
+                  rentPerSqm: mietpreisQm,
+                  interestMonthly: zinsEuroPA / 12,
+                  repaymentMonthly: tilgungPM,
+                  operatingMonthly: laufendeKostenPM,
+                  noiMonthly: standardCase.noiMonthly,
+                  shares: { costs: kostenAnteil, interest: zinsAnteil, repayment: tilgungAnteil, cashFlow: cashflowAnteil },
+                  coverageGapMonthly: deckungslueckePA / 12,
+                  repaymentFromRentMonthly: tilgungAusMietePA / 12,
+                }}
+                assessments={targetAssessments}
+                overall={overallTarget}
+                onEditTargets={() => setIsTargetsOpen(true)}
+                reportButton={<InvestmentReportButton data={investmentReportData} />}
+              />
+            </div>
+          </>
+        )}
+
+        {activeTab === 'portfolio' && (
+          <PortfolioView
+            objects={portfolioObjects}
+            onLoad={(id) => {
+              const object = savedObjects.find((entry) => entry.id === id);
+              if (object) {
+                handleLoadObject(object);
+                changeMode('standard');
+              }
+            }}
+            onDuplicate={(id) => {
+              const object = savedObjects.find((entry) => entry.id === id);
+              if (object) {
+                handleLoadObject(object);
+                handleDuplicateObject(object.calc.objektname);
+                changeMode('standard');
+              }
+            }}
+            onDelete={(id) => void handleDeleteObject(id)}
+            onNew={() => changeMode('standard')}
+          />
+        )}
+
+      {activeTab === 'reverse' && (
+        <div id="reverse-panel" className="ic-workspace" role="tabpanel" aria-labelledby="reverse-tab">
+          <div className="ic-steps">
+            <StepCard
+              number={1}
+              title="Zielmiete"
+              note="Was soll die Immobilie einbringen?"
+              interim={
+                <>
+                  <Interim label="Break-even-Miete für den Angebotspreis" value={`${formatAcc(revAngebot.requiredMonthlyRentPerSqm)} €/m²`} />
+                  <Interim label="pro Monat" value={formatEuro(revAngebot.requiredMonthlyRent)} />
+                </>
+              }
+            >
+              <CalcField
+                id="target-living-area"
+                label="Wohnfläche"
+                variant="required"
+                suffix="m²"
+                value={calc.wohnflaeche}
+                synced={Boolean(syncedFields.wohnflaeche)}
+                onChange={(value) => updateCalc("wohnflaeche", value)}
+                onBlur={() => handleBlurCalc("wohnflaeche")}
+                onKeyDown={handleEnterKey}
+              />
+              <CalcField
+                id="target-rent-sqm"
+                label="Zielmiete / m²"
+                variant="required"
+                suffix="€"
+                value={rev.zielMietpreisQm}
+                synced={Boolean(syncedFields.zielMietpreisQm)}
+                onChange={(value) => updateRev("zielMietpreisQm", value)}
+                onBlur={() => handleBlurRev("zielMietpreisQm")}
+                onKeyDown={handleEnterKey}
+              />
+              <CalcField
+                id="target-monthly-rent"
+                label="Zielmiete / Monat"
+                variant="required"
+                suffix="€"
+                value={rev.zielMietePM}
+                synced={Boolean(syncedFields.zielMietePM)}
+                onChange={(value) => updateRev("zielMietePM", value)}
+                onBlur={() => handleBlurRev("zielMietePM")}
+                onKeyDown={handleEnterKey}
+              />
+              <CalcField
+                id="target-annual-rent"
+                label="Zielmiete / Jahr"
+                suffix="€"
+                value={rev.zielMietePA}
+                synced={Boolean(syncedFields.zielMietePA)}
+                onChange={(value) => updateRev("zielMietePA", value)}
+                onBlur={() => handleBlurRev("zielMietePA")}
+                onKeyDown={handleEnterKey}
+              />
+              <div className="ic-actual">
+                <div className="ic-actual__head">
+                  <strong>Ist-Stand aus der Kalkulation</strong>
+                  <button type="button" className="ic-btn ic-btn--quiet" onClick={syncFromCalcToRev}>
+                    <IconArrowsDown size={16} stroke={ICON_STROKE} aria-hidden="true" />
+                    Ist-Daten übernehmen
+                  </button>
+                </div>
+                <dl className="ic-actual__list">
+                  <div><dt>Miete / m²</dt><dd>{formatAcc(standardResult.base.monthlyRentPerSqm)} €</dd></div>
+                  <div><dt>Kaltmiete / Monat</dt><dd>{formatEuro(standardResult.base.monthlyRent)}</dd></div>
+                  <div><dt>Kaltmiete / Jahr</dt><dd>{formatEuro(standardResult.base.annualRent)}</dd></div>
+                </dl>
+              </div>
+            </StepCard>
+
+            <StepCard
+              number={2}
+              title="Kaufnebenkosten und Finanzierung"
+              interim={
+                <>
+                  <Interim label={`Nebenkosten (${formatAcc(revGesamtNkProzent)} %)`} value={formatEuro(revNkEuro, { rounded: true })} />
+                  <Interim label="Darlehen für das Angebot" value={formatEuro(revAngebot.financedAmount, { rounded: true })} />
+                </>
+              }
+            >
+              <div className={`ic-field ic-field--optional${syncedFields.bundesland ? ' is-synced' : ''}`}>
+                <label className="ic-field__label" htmlFor="reverse-federal-state">Bundesland</label>
+                <div className="ic-field__control ic-field__control--select">
+                  <select id="reverse-federal-state" value={rev.bundesland} onChange={(e) => updateFederalState(e.target.value)}>
+                    {Object.keys(grunderwerbsteuer).sort().map(bl => (
+                      <option key={bl} value={bl}>{bl} ({formatAcc(grunderwerbsteuer[bl])} %)</option>
+                    ))}
+                  </select>
+                  <IconChevronDown className="ic-field__chevron" size={16} stroke={ICON_STROKE} aria-hidden="true" />
+                </div>
+                <small className="ic-field__helper">Bestimmt die Grunderwerbsteuer.</small>
+              </div>
+              <CalcField
+                id="reverse-notary-percent"
+                label="Notar und Grundbuch"
+                suffix="%"
+                value={rev.notarProzent}
+                readOnly
+                synced={Boolean(syncedFields.notarProzent)}
+              />
+              <CalcField
+                id="reverse-broker-percent"
+                label={
+                  <span className="ic-check">
+                    <input id="reverse-has-broker" type="checkbox" checked={rev.hasMakler} onChange={(e) => updateRev("hasMakler", e.target.checked)} />
+                    Maklerprovision
+                  </span>
+                }
+                suffix="%"
+                value={rev.maklerProzent}
+                disabled={!rev.hasMakler}
+                synced={Boolean(syncedFields.maklerProzent)}
+                onChange={(value) => updateRev("maklerProzent", value)}
+                onBlur={() => handleBlurRev("maklerProzent")}
+                onKeyDown={handleEnterKey}
+                helper={rev.hasMakler ? `entspricht ${formatEuro(revMaklerEuro, { rounded: true })}` : undefined}
+              />
+              <CalcField
+                id="reverse-equity-amount"
+                label="Eigenkapital"
+                suffix="€"
+                placeholder="0,00"
+                value={rev.eigenkapital}
+                synced={Boolean(syncedFields.eigenkapital)}
+                onChange={(value) => updateRev("eigenkapital", value)}
+                onBlur={() => handleBlurRev("eigenkapital")}
+                onKeyDown={handleEnterKey}
+                helper="Leer = Vollfinanzierung inklusive Nebenkosten."
+              />
+              <CalcField
+                id="reverse-interest"
+                label="Zins"
+                suffix="%"
+                value={rev.zins}
+                synced={Boolean(syncedFields.zins)}
+                onChange={(value) => updateRev("zins", value)}
+                onBlur={() => handleBlurRev("zins")}
+                onKeyDown={handleEnterKey}
+              />
+              <CalcField
+                id="reverse-repayment"
+                label="Tilgung"
+                suffix="%"
+                value={rev.tilgung}
+                synced={Boolean(syncedFields.tilgung)}
+                onChange={(value) => updateRev("tilgung", value)}
+                onBlur={() => handleBlurRev("tilgung")}
+                onKeyDown={handleEnterKey}
+                helper={`Finanzierungsquote ${formatAcc(revFinanzierungsquoteAngebot)} %`}
+              />
+            </StepCard>
+
+            <StepCard
+              number={3}
+              title="Laufende Kosten"
+              note="nicht umlagefähig"
+              moreLabel="Hausgeld und sonstige Kosten"
+              more={
+                <>
+                  <CalcField
+                    id="rev-owner-hoa"
+                    label="Hausgeld, nicht umlagefähig / Monat"
+                    suffix="€"
+                    value={rev.hausgeldNichtUmlagefaehigPm}
+                    onChange={(value) => updateRev("hausgeldNichtUmlagefaehigPm", value)}
+                    onBlur={() => handleBlurRev("hausgeldNichtUmlagefaehigPm")}
+                    onKeyDown={handleEnterKey}
+                    helper="Nur den Rest nach Abzug von Verwaltung, Rücklage und Instandhaltung."
+                  />
+                  <CalcField
+                    id="rev-owner-other"
+                    label="Sonstige Eigentümerkosten / Monat"
+                    suffix="€"
+                    value={rev.sonstigeEigentuemerKostenPm}
+                    onChange={(value) => updateRev("sonstigeEigentuemerKostenPm", value)}
+                    onBlur={() => handleBlurRev("sonstigeEigentuemerKostenPm")}
+                    onKeyDown={handleEnterKey}
+                    helper="Nur Kosten, die in keinem anderen Feld stehen."
+                  />
+                </>
+              }
+              interim={<Interim label="Laufende Kosten / Jahr" value={formatEuro(-revLaufendeKostenPA, { rounded: true })} />}
+            >
+              <CalcField
+                id="reverse-maintenance"
+                label="Instandhaltung / m² / Monat"
+                suffix="€"
+                value={rev.instandhaltungQm}
+                onChange={(value) => updateRev("instandhaltungQm", value)}
+                onBlur={() => handleBlurRev("instandhaltungQm")}
+                onKeyDown={handleEnterKey}
+              />
+              <CalcField
+                id="reverse-management"
+                label="Verwaltung / Monat"
+                suffix="€"
+                value={rev.verwaltungPm}
+                onChange={(value) => updateRev("verwaltungPm", value)}
+                onBlur={() => handleBlurRev("verwaltungPm")}
+                onKeyDown={handleEnterKey}
+              />
+              <CalcField
+                id="reverse-reserve"
+                label="Rücklage / Monat"
+                suffix="€"
+                value={rev.ruecklagePm}
+                onChange={(value) => updateRev("ruecklagePm", value)}
+                onBlur={() => handleBlurRev("ruecklagePm")}
+                onKeyDown={handleEnterKey}
+              />
+            </StepCard>
+          </div>
+
+          <aside className="ic-result" aria-label="Ergebnis Rückwärts-Rechner" aria-live="polite">
+            <div className="ic-result__verdict">
+              <div className="ic-result__verdict-top">
+                <span className="ic-result__eyebrow">Höchster tragbarer Kaufpreis</span>
+                {revAngebot.offeredPurchasePrice > 0 && (
+                  <StatusBadge
+                    status={revAngebot.isAffordableAtTargetRent ? 'good' : 'bad'}
+                    label={revAngebot.isAffordableAtTargetRent ? 'Angebot tragfähig' : 'Zielmiete reicht nicht'}
+                  />
+                )}
+              </div>
+              <p className="ic-result__headline">
+                <span className="ic-result__number">{formatEuro(revKaufpreis, { rounded: true })}</span>
+                <span className="ic-result__unit">vor Nebenkosten, bei Cashflow 0 €</span>
+              </p>
+              <p className="ic-result__text">
+                Bis zu diesem Preis trägt die Zielmiete laufende Kosten, Zins und Tilgung.
+              </p>
+            </div>
+
+            {revAngebot.offeredPurchasePrice > 0 && (
+              <div className="ic-result__section">
+                <div className="ic-result__section-head">
+                  <h3>Angebot im Vergleich</h3>
+                  <span className={`ic-result__aside ${revKaufpreis >= revAngebot.offeredPurchasePrice ? 'is-positive' : 'is-negative'}`}>
+                    {formatEuro(revKaufpreis - revAngebot.offeredPurchasePrice, { sign: true, rounded: true })}
+                  </span>
+                </div>
+                <dl className="ic-facts">
+                  <div><dt>Angebotspreis</dt><dd>{formatEuro(revAngebot.offeredPurchasePrice, { rounded: true })}</dd></div>
+                  <div><dt>Nötige Miete / Monat</dt><dd>{formatEuro(revAngebot.requiredMonthlyRent)}</dd></div>
+                  <div><dt>Gesamtinvestition</dt><dd>{formatEuro(revAngebot.totalInvestment, { rounded: true })}</dd></div>
+                  <div><dt>Eigenkapital</dt><dd>{formatEuro(revAngebot.equityUsed, { rounded: true })}</dd></div>
+                </dl>
+              </div>
+            )}
+
+            <div className="ic-result__section">
+              <div className="ic-result__section-head">
+                <h3>Kennzahlen</h3>
+              </div>
+              <dl className="ic-facts">
+                <div><dt>Gesamtkaufpreis inkl. Nebenkosten</dt><dd>{formatEuro(revMaxGesamtKaufpreis, { rounded: true })}</dd></div>
+                <div><dt>Nebenkosten</dt><dd>{formatEuro(revNkEuro, { rounded: true })}</dd></div>
+                <div><dt>Zielmiete / Jahr</dt><dd>{formatEuro(revBasisMietePA, { rounded: true })}</dd></div>
+                <div><dt>Laufende Kosten / Jahr</dt><dd>{formatEuro(-revLaufendeKostenPA, { rounded: true })}</dd></div>
+              </dl>
+            </div>
+
+            <div className="ic-result__section">
+              <div className="ic-result__section-head">
+                <h3><label htmlFor="rent-increase">Was, wenn die Miete steigt?</label></h3>
+                <button type="button" className="ic-btn ic-btn--quiet" onClick={() => setRentIncrease(15)}>+15 %</button>
+              </div>
+              <input
+                id="rent-increase"
+                className="ic-range"
+                type="range"
+                min="0" max="50" step="1"
+                value={rentIncrease}
+                onChange={(e) => setRentIncrease(parseInt(e.target.value))}
+                aria-valuetext={`plus ${rentIncrease} Prozent`}
+              />
+              <dl className="ic-facts ic-facts--spaced">
+                <div><dt>Miete bei +{rentIncrease} %</dt><dd>{formatEuro(revSzenarioMietePM)}</dd></div>
+                <div><dt>entspricht</dt><dd>{formatAcc(revSzenarioMietpreisQm)} €/m²</dd></div>
+                <div><dt>Kaufpreis heute</dt><dd>{formatEuro(revKaufpreis, { rounded: true })}</dd></div>
+                <div><dt>Kaufpreis bei +{rentIncrease} %</dt><dd className="is-positive">{formatEuro(revKaufpreisNeu, { rounded: true })}</dd></div>
+              </dl>
+            </div>
+          </aside>
         </div>
       )}
 
-      {activeTab === 'reverse' && (
-        <div id="reverse-panel" role="tabpanel" aria-labelledby="reverse-tab" style={{ padding: '0' }}>
-          <div className="dashboard-layout">
-            <CollapsibleSection
-              title="Ziel-Vorgabe & Konditionen"
-              icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>}
-            >
-              <section style={{ padding: '1rem' }}>
-                <div className="grid-layout">
-                  <div className="reverse-target-header">
-                    <h3 className="cluster-title" style={{ margin: 0 }}>1. Ziel Vorgabe</h3>
-                    <button
-                      onClick={syncFromCalcToRev}
-                      className="btn-sync"
-                      style={{
-                        padding: '0.3rem 0.6rem',
-                        background: 'rgba(56, 189, 248, 0.15)',
-                        color: 'var(--accent-color)',
-                        border: '1px solid var(--accent-color)',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        fontSize: '0.7rem',
-                        fontWeight: 700,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="7 13 12 18 17 13"></polyline><polyline points="7 6 12 11 17 6"></polyline></svg>
-                      IST-DATEN ÜBERNEHMEN
-                    </button>
-                  </div>
+      </main>
 
-                  <div className="rent-comparison" aria-label="Vergleich zwischen Zielvorgabe und aktuellem Ist-Stand">
-                    <div className="rent-comparison__heading">
-                      <strong>Zielvorgabe</strong>
-                      <span>frei anpassbar</span>
-                    </div>
-                    <div className="calculation-row rent-target-grid">
-                      <div className="input-group input-required">
-                        <label htmlFor="target-living-area">Wohnfläche</label>
-                        <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.wohnflaeche ? 'input-synced' : ''}`}>
-                          <input id="target-living-area" inputMode="decimal" type="text" value={calc.wohnflaeche} onChange={(e) => updateCalc("wohnflaeche", e.target.value)} onBlur={() => handleBlurCalc("wohnflaeche")} onKeyDown={handleEnterKey} />
-                          <span className="input-suffix">m²</span>
-                        </div>
-                      </div>
-                      <div className="input-group input-required">
-                        <label htmlFor="target-rent-sqm">Miete / m² (Ziel)</label>
-                        <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.zielMietpreisQm ? 'input-synced' : ''}`} style={{ border: '1px solid var(--accent-color)', borderRadius: '8px' }}>
-                          <input id="target-rent-sqm" inputMode="decimal" type="text" value={rev.zielMietpreisQm} onChange={(e) => updateRev("zielMietpreisQm", e.target.value)} onBlur={() => handleBlurRev("zielMietpreisQm")} onKeyDown={handleEnterKey} style={{ fontWeight: 700, color: syncedFields.zielMietpreisQm ? 'var(--success-color)' : 'var(--accent-color)' }} />
-                          <span className="input-suffix">€</span>
-                        </div>
-                      </div>
-                      <div className="input-group input-required">
-                        <label htmlFor="target-monthly-rent">Kaltmiete / Monat (Ziel)</label>
-                        <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.zielMietePM ? 'input-synced' : ''}`}>
-                          <input id="target-monthly-rent" inputMode="decimal" type="text" value={rev.zielMietePM} onChange={(e) => updateRev("zielMietePM", e.target.value)} onBlur={() => handleBlurRev("zielMietePM")} onKeyDown={handleEnterKey} />
-                          <span className="input-suffix">€</span>
-                        </div>
-                      </div>
-                      <div className="input-group input-required">
-                        <label htmlFor="target-annual-rent">Kaltmiete / p.a. (Ziel)</label>
-                        <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.zielMietePA ? 'input-synced' : ''}`}>
-                          <input id="target-annual-rent" inputMode="decimal" type="text" value={rev.zielMietePA} onChange={(e) => updateRev("zielMietePA", e.target.value)} onBlur={() => handleBlurRev("zielMietePA")} onKeyDown={handleEnterKey} />
-                          <span className="input-suffix">€</span>
-                        </div>
-                      </div>
-                    </div>
+      <CalculatorModeTabs placement="bottom" activeMode={activeTab} onModeChange={changeMode} />
 
-                    <div className="rent-comparison__heading rent-comparison__heading--actual">
-                      <strong>Ist-Stand</strong>
-                      <span>feste Exposé-Daten aus dem Standard-Rechner</span>
-                    </div>
-                    <dl className="actual-rent-metrics">
-                      <div>
-                        <dt>Wohnfläche</dt>
-                        <dd>{formatAcc(wohnflaeche)} <span>m²</span></dd>
-                      </div>
-                      <div>
-                        <dt>Aktuelle Miete / m²</dt>
-                        <dd>{formatAcc(standardResult.base.monthlyRentPerSqm)} <span>€</span></dd>
-                      </div>
-                      <div>
-                        <dt>Aktuelle Kaltmiete / Monat</dt>
-                        <dd>{formatAcc(standardResult.base.monthlyRent)} <span>€</span></dd>
-                      </div>
-                      <div>
-                        <dt>Aktuelle Kaltmiete / p.a.</dt>
-                        <dd>{formatAcc(standardResult.base.annualRent)} <span>€</span></dd>
-                      </div>
-                    </dl>
-                  </div>
-
-                  <div className="break-even-rent" role="status" aria-live="polite">
-                    <div className="break-even-rent__values">
-                      <span>Break-even-Miete für den Angebotspreis</span>
-                      <strong>{formatAcc(revAngebot.requiredMonthlyRentPerSqm)} €/m²</strong>
-                      <output>{formatAcc(revAngebot.requiredMonthlyRent)} € / Monat</output>
-                    </div>
-                    <p>
-                      Bei dieser Kaltmiete deckt die Immobilie unter den aktuellen Annahmen laufende Kosten,
-                      Zins und Tilgung exakt. Der Cashflow vor Steuern beträgt dann 0 € pro Monat.
-                    </p>
-                  </div>
-
-                  <h3 className="cluster-title">2. Konditionen & Steuern</h3>
-                  <div className="calculation-row">
-                    <div className="input-group input-optional">
-                      <label htmlFor="reverse-federal-state">Bundesland (Grunderwerbsteuer)</label>
-                      <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.bundesland ? 'input-synced' : ''}`}>
-                        <select
-                          id="reverse-federal-state"
-                          value={rev.bundesland}
-                          onChange={(e) => updateFederalState(e.target.value)}
-                          style={{ border: '1px solid var(--input-optional-border)', background: 'var(--input-optional-bg)', color: 'var(--input-optional-text)', appearance: 'none', cursor: 'pointer' }}
-                        >
-                          {Object.keys(grunderwerbsteuer).sort().map(bl => (
-                            <option key={bl} value={bl}>{bl} ({formatAcc(grunderwerbsteuer[bl])}%)</option>
-                          ))}
-                        </select>
-                        <span className="input-suffix">▼</span>
-                      </div>
-                    </div>
-
-                    <div className="input-group output-calc">
-                      <label htmlFor="reverse-acquisition-percent">Gesamte NK <span style={{ fontWeight: 'bold' }}>- {formatAcc(revGesamtNkProzent)}%</span></label>
-                      <div className="input-wrapper">
-                        <input id="reverse-acquisition-percent" type="text" readOnly value={formatAcc(revGesamtNkProzent)} />
-                        <span className="input-suffix">%</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="calculation-row financing-basis-row">
-                    <div className="input-group input-optional">
-                      <label htmlFor="reverse-equity-amount">Eigenkapital</label>
-                      <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.eigenkapital ? 'input-synced' : ''}`}>
-                        <input
-                          id="reverse-equity-amount"
-                          inputMode="decimal"
-                          type="text"
-                          value={rev.eigenkapital}
-                          onChange={(e) => updateRev("eigenkapital", e.target.value)}
-                          onBlur={() => handleBlurRev("eigenkapital")}
-                          onKeyDown={handleEnterKey}
-                          aria-describedby="reverse-equity-amount-help"
-                          placeholder="0,00"
-                        />
-                        <span className="input-suffix">€</span>
-                      </div>
-                      <small id="reverse-equity-amount-help" className="input-helper">
-                        Leer oder 0 € bedeutet vollständige Finanzierung inklusive Nebenkosten.
-                      </small>
-                    </div>
-
-                    <div className="input-group output-calc">
-                      <label htmlFor="reverse-loan-amount">Darlehen für Angebot</label>
-                      <div className="input-wrapper">
-                        <input id="reverse-loan-amount" type="text" readOnly value={formatAcc(revAngebot.financedAmount)} />
-                        <span className="input-suffix">€</span>
-                      </div>
-                    </div>
-
-                    <div className="input-group output-calc">
-                      <label htmlFor="reverse-financing-ratio">Finanzierungsquote</label>
-                      <div className="input-wrapper">
-                        <input id="reverse-financing-ratio" type="text" readOnly value={formatAcc(revFinanzierungsquoteAngebot)} />
-                        <span className="input-suffix">%</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="calculation-row">
-                    <div className="input-group input-optional">
-                      <label htmlFor="reverse-notary-percent">Notar (Fixiert)</label>
-                      <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.notarProzent ? 'input-synced' : ''}`}>
-                        <input id="reverse-notary-percent" type="text" value={rev.notarProzent} readOnly style={{ opacity: 0.7, background: 'var(--bg-color)' }} />
-                        <span className="input-suffix">%</span>
-                      </div>
-                    </div>
-
-                    <div className="input-group input-optional">
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input id="reverse-has-broker" type="checkbox" checked={rev.hasMakler} onChange={(e) => updateRev("hasMakler", e.target.checked)} style={{ width: '16px', height: '16px', accentColor: 'var(--accent-color)' }} />
-                        Maklerprovision
-                      </label>
-                      <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.maklerProzent ? 'input-synced' : ''}`} style={{ opacity: rev.hasMakler ? 1 : 0.5, pointerEvents: rev.hasMakler ? 'auto' : 'none' }}>
-                        <input id="reverse-broker-percent" aria-label="Maklerprovision in Prozent" inputMode="decimal" type="text" value={rev.maklerProzent} onChange={(e) => updateRev("maklerProzent", e.target.value)} onBlur={() => handleBlurRev("maklerProzent")} onKeyDown={handleEnterKey} />
-                        <span className="input-suffix">%</span>
-                      </div>
-                    </div>
-
-                    <div className="input-group output-calc">
-                      <label htmlFor="reverse-broker-amount">Maklerprovision (€)</label>
-                      <div className="input-wrapper" style={{ opacity: rev.hasMakler ? 1 : 0.5 }}>
-                        <input id="reverse-broker-amount" type="text" readOnly value={formatAcc(revMaklerEuro)} />
-                        <span className="input-suffix">€</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="calculation-row">
-                    <div className="input-group input-optional">
-                      <label htmlFor="reverse-maintenance">Instandhaltung / m² / Monat</label>
-                      <div className="input-wrapper">
-                        <input id="reverse-maintenance" inputMode="decimal" type="text" value={rev.instandhaltungQm} onChange={(e) => updateRev("instandhaltungQm", e.target.value)} onBlur={() => handleBlurRev("instandhaltungQm")} onKeyDown={handleEnterKey} />
-                        <span className="input-suffix">€</span>
-                      </div>
-                    </div>
-
-                    <div className="input-group input-optional">
-                      <label htmlFor="reverse-management">Hausverwaltung / Monat</label>
-                      <div className="input-wrapper">
-                        <input id="reverse-management" inputMode="decimal" type="text" value={rev.verwaltungPm} onChange={(e) => updateRev("verwaltungPm", e.target.value)} onBlur={() => handleBlurRev("verwaltungPm")} onKeyDown={handleEnterKey} />
-                        <span className="input-suffix">€</span>
-                      </div>
-                    </div>
-
-                    <div className="input-group input-optional">
-                      <label htmlFor="reverse-reserve">Rücklage / Monat</label>
-                      <div className="input-wrapper">
-                        <input id="reverse-reserve" inputMode="decimal" type="text" value={rev.ruecklagePm} onChange={(e) => updateRev("ruecklagePm", e.target.value)} onBlur={() => handleBlurRev("ruecklagePm")} onKeyDown={handleEnterKey} />
-                        <span className="input-suffix">€</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="calculation-row">
-                  <div className="input-group input-optional">
-                    <label htmlFor="rev-owner-hoa">Nicht umlagefähiges Hausgeld / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="rev-owner-hoa" inputMode="decimal" type="text" value={rev.hausgeldNichtUmlagefaehigPm} onChange={(e) => updateRev("hausgeldNichtUmlagefaehigPm", e.target.value)} onBlur={() => handleBlurRev("hausgeldNichtUmlagefaehigPm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                    <small>Nur den Restbetrag nach Abzug bereits separat erfasster Verwaltung, Rücklage und Instandhaltung eintragen.</small>
-                  </div>
-                  <div className="input-group input-optional">
-                    <label htmlFor="rev-owner-other">Sonstige Eigentümerkosten / Monat</label>
-                    <div className="input-wrapper">
-                      <input id="rev-owner-other" inputMode="decimal" type="text" value={rev.sonstigeEigentuemerKostenPm} onChange={(e) => updateRev("sonstigeEigentuemerKostenPm", e.target.value)} onBlur={() => handleBlurRev("sonstigeEigentuemerKostenPm")} onKeyDown={handleEnterKey} />
-                      <span className="input-suffix">€</span>
-                    </div>
-                    <small>Nur zusätzliche laufende Kosten erfassen, die in keinem anderen Feld enthalten sind.</small>
-                  </div>
-                </div>
-
-                <div className="calculation-row">
-                    <div className="input-group input-optional">
-                      <label htmlFor="reverse-interest">Zins</label>
-                      <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.zins ? 'input-synced' : ''}`}>
-                        <input id="reverse-interest" inputMode="decimal" type="text" value={rev.zins} onChange={(e) => updateRev("zins", e.target.value)} onBlur={() => handleBlurRev("zins")} onKeyDown={handleEnterKey} />
-                        <span className="input-suffix">%</span>
-                      </div>
-                    </div>
-
-                    <div className="input-group input-optional">
-                      <label htmlFor="reverse-repayment">Tilgung</label>
-                      <div className={`input-wrapper ${isFlashActive ? 'flash-update' : ''} ${syncedFields.tilgung ? 'input-synced' : ''}`}>
-                        <input id="reverse-repayment" inputMode="decimal" type="text" value={rev.tilgung} onChange={(e) => updateRev("tilgung", e.target.value)} onBlur={() => handleBlurRev("tilgung")} onKeyDown={handleEnterKey} />
-                        <span className="input-suffix">%</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            </CollapsibleSection>
-
-            <section className="results-sticky">
-              <CollapsibleSection
-                title="Ergebnis (Break-Even)"
-                icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline><polyline points="16 7 22 7 22 13"></polyline></svg>}
-                badge={`${formatAcc(revKaufpreis)} €`}
-              >
-                <section style={{ padding: '1rem', background: 'var(--output-calc-bg)', borderRadius: '0 0 12px 12px' }}>
-                  <h3 style={{ marginBottom: '1rem', color: 'var(--success-color)' }}>Ergebnis (Break-Even)</h3>
-
-                  <div className="results-hero-vertical" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                    <div className="result-card" style={{ padding: '1rem', border: '2px solid var(--success-color)' }}>
-                      <span className="label">Max. Kaufpreis (vor NK)</span>
-                      <span className="value positive" style={{ fontSize: '1.8rem' }}>
-                        {formatAcc(revKaufpreis)} €
-                      </span>
-                    </div>
-
-                    <div className="result-card" style={{ padding: '1rem' }}>
-                      <span className="label">Gesamtkaufpreis (inkl. NK)</span>
-                      <span className="value" style={{ fontSize: '1.4rem' }}>
-                        {formatAcc(revMaxGesamtKaufpreis)} €
-                      </span>
-                    </div>
-
-                    {revAngebot.offeredPurchasePrice > 0 && (
-                      <div className="result-card" style={{ padding: '1rem', border: `2px solid ${revAngebot.isAffordableAtTargetRent ? 'var(--success-color)' : 'var(--danger-color)'}` }}>
-                        <span className="label">Angebotspreis-Prüfung</span>
-                        <span className="value" style={{ fontSize: '1.35rem', color: revAngebot.isAffordableAtTargetRent ? 'var(--success-color)' : 'var(--danger-color)' }}>
-                          {revAngebot.isAffordableAtTargetRent ? 'Tragfähig' : 'Zielmiete reicht nicht'}
-                        </span>
-                        <small style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                          Für {formatAcc(revAngebot.offeredPurchasePrice)} € Kaufpreis sind mindestens {formatAcc(revAngebot.requiredMonthlyRentPerSqm)} €/m² bzw. {formatAcc(revAngebot.requiredMonthlyRent)} € Kaltmiete pro Monat erforderlich.
-                        </small>
-                        <small style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                          Gesamtinvestition: {formatAcc(revAngebot.totalInvestment)} € · Eigenkapital: {formatAcc(revAngebot.equityUsed)} € · Darlehen: {formatAcc(revAngebot.financedAmount)} €.
-                        </small>
-                      </div>
-                    )}
-                  </div> {/* End Hero Vertical */}
-
-                  <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'space-between', color: 'var(--text-main)', fontSize: '0.9rem' }}>
-                    <span>Anteil NK: <strong>{formatAcc(revNkEuro)} €</strong></span>
-                  </div>
-                  <div className="reverse-assumption">
-                    <span>Laufende Kosten p.a.</span>
-                    <strong>-{formatAcc(revLaufendeKostenPA)} €</strong>
-                    <small>werden vor der tragfähigen Annuität von der Zielmiete abgezogen</small>
-                  </div>
-
-                  <div className="reverse-scenario">
-                    <div className="reverse-scenario__header">
-                      <span>Szenario-Analyse</span>
-                      <button
-                        type="button"
-                        onClick={() => setRentIncrease(15)}
-                        style={{ background: 'var(--success-strong)', color: 'white', border: 'none', borderRadius: 'var(--radius-md)', padding: '0.35rem 0.65rem', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 700 }}
-                      >
-                        +15% Fix
-                      </button>
-                    </div>
-
-                    <label htmlFor="rent-increase" className="reverse-scenario__label">
-                      Mietsteigerung (+{rentIncrease}%)
-                    </label>
-
-                    <div id="rent-increase-basis" className="reverse-scenario__rent-comparison">
-                      <div>
-                        <span>Basis-Zielmiete</span>
-                        <strong>{formatAcc(revBasisMietePM)} € / Monat</strong>
-                        <small>{formatAcc(revBasisMietePA)} € / Jahr</small>
-                        <small>{formatAcc(revBasisMietpreisQm)} €/m²</small>
-                      </div>
-                      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <line x1="5" y1="12" x2="19" y2="12"></line>
-                        <polyline points="12 5 19 12 12 19"></polyline>
-                      </svg>
-                      <div>
-                        <span>Zielmiete nach +{rentIncrease}%</span>
-                        <strong>{formatAcc(revSzenarioMietePM)} € / Monat</strong>
-                        <small>{formatAcc(revSzenarioMietePA)} € / Jahr</small>
-                        <small>{formatAcc(revSzenarioMietpreisQm)} €/m²</small>
-                      </div>
-                    </div>
-
-                    <div className="reverse-scenario__price-comparison">
-                      <div>
-                        <span>Max. Kaufpreis Basis</span>
-                        <strong>{formatAcc(revKaufpreis)} €</strong>
-                      </div>
-                      <div>
-                        <span>Max. Kaufpreis bei +{rentIncrease}%</span>
-                        <strong className="positive">{formatAcc(revKaufpreisNeu)} €</strong>
-                      </div>
-                    </div>
-
-                    <input
-                      id="rent-increase"
-                      type="range"
-                      min="0" max="50" step="1"
-                      value={rentIncrease}
-                      onChange={(e) => setRentIncrease(parseInt(e.target.value))}
-                      aria-describedby="rent-increase-basis"
-                      style={{ width: '100%', marginTop: '0.5rem', accentColor: 'var(--success-color)', height: '6px', cursor: 'pointer' }}
-                    />
-                  </div>
-                </section>
-              </CollapsibleSection>
-            </section>
-          </div>
-        </div>
+      {isTargetsOpen && (
+        <TargetsDialog
+          targets={targets}
+          onClose={() => setIsTargetsOpen(false)}
+          onSave={(next) => {
+            setTargets(next);
+            saveTargets(next);
+            setIsTargetsOpen(false);
+          }}
+        />
       )}
 
       {isExposeLinkDialogOpen && (
-        <div className="dialog-backdrop">
+        <div className="ic-overlay">
           <form
             ref={exposeLinkDialogRef}
-            className="glass-panel scan-dialog"
+            className="ic-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="expose-link-title"
@@ -3141,90 +2568,106 @@ export default function Home() {
               applyExposeLink();
             }}
           >
-            <h2 id="expose-link-title" style={{ color: 'var(--accent-color)', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M10 13a5 5 0 0 0 7.07.07l2-2a5 5 0 0 0-7.07-7.07l-1.15 1.15"></path>
-                <path d="M14 11a5 5 0 0 0-7.07-.07l-2 2A5 5 0 0 0 12 20l1.15-1.15"></path>
-              </svg>
-              Exposé-Link hinterlegen
-            </h2>
-            <p style={{ color: 'var(--text-muted)', marginBottom: '1.25rem', fontSize: '0.9rem', lineHeight: 1.5 }}>
-              Füge den Link zum Inserat oder Exposé ein. Die öffentlich sichtbaren Objektdaten werden direkt übernommen und die Berechnung startet automatisch.
-            </p>
-            <label htmlFor="expose-link-input" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '0.45rem' }}>
-              Link zum Exposé
-            </label>
-            <input
-              ref={exposeLinkInputRef}
-              id="expose-link-input"
-        type="text"
-              inputMode="url"
-              placeholder="https://…"
-              value={exposeLinkDraft}
-              onChange={(event) => setExposeLinkDraft(event.target.value)}
-              style={{ width: '100%', marginBottom: '1.5rem' }}
-            />
-            <div className="dialog-actions">
-              <button type="button" className="dialog-button dialog-button--secondary" onClick={() => setIsExposeLinkDialogOpen(false)} disabled={isExposeLinkImporting}>
-                Abbrechen
-              </button>
-              <button type="submit" className="dialog-button dialog-button--primary" disabled={isExposeLinkImporting}>
-                Link einfügen & berechnen
-              </button>
+            <div className="ic-dialog__panel">
+              <div className="ic-dialog__head">
+                <div>
+                  <h2 id="expose-link-title">Exposé-Link einfügen</h2>
+                  <p>Die öffentlich sichtbaren Objektdaten werden übernommen, die Rechnung startet sofort.</p>
+                </div>
+              </div>
+              <div className="ic-field ic-field--required">
+                <label className="ic-field__label" htmlFor="expose-link-input">Link zum Inserat oder Exposé</label>
+                <div className="ic-field__control">
+                  <input
+                    ref={exposeLinkInputRef}
+                    id="expose-link-input"
+                    type="text"
+                    inputMode="url"
+                    placeholder="https://…"
+                    value={exposeLinkDraft}
+                    onChange={(event) => setExposeLinkDraft(event.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="ic-dialog__actions">
+                <span className="ic-dialog__spacer" />
+                <button type="button" className="ic-btn ic-btn--ghost" onClick={() => setIsExposeLinkDialogOpen(false)} disabled={isExposeLinkImporting}>
+                  Abbrechen
+                </button>
+                <button type="submit" className="ic-btn ic-btn--primary" disabled={isExposeLinkImporting}>
+                  {isExposeLinkImporting ? 'Wird gelesen …' : 'Übernehmen und rechnen'}
+                </button>
+              </div>
             </div>
           </form>
         </div>
       )}
 
       {scanResult && (
-        <div className="dialog-backdrop">
+        <div className="ic-overlay">
           <div
             ref={scanDialogRef}
-            className="glass-panel scan-dialog"
+            className="ic-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="scan-result-title"
             tabIndex={-1}
           >
-            <h2 id="scan-result-title" style={{ color: 'var(--success-strong)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              Erkannte Werte prüfen
-            </h2>
-            <p style={{ color: 'var(--text-muted)', marginBottom: '1rem', fontSize: '0.9rem' }}>Prüfe und korrigiere die erkannten Werte direkt hier. Erst mit „Werte übernehmen“ ändert sich die Rechnung. Leere Felder lassen den bisherigen Rechenwert unverändert.</p>
-            <div className="expose-review-fields">
-              <label htmlFor="import-address">Straße / Objekt
-                <input id="import-address" type="text" value={scanResult.address ?? ''} placeholder="Adresse ergänzen" onChange={event => setScanResult(previous => previous && editExposeReview(previous, 'address', event.target.value))} />
-              </label>
-              <label htmlFor="import-state">Bundesland
-                <select id="import-state" value={scanResult.bundesland ?? ''} onChange={event => setScanResult(previous => previous && editExposeReview(previous, 'bundesland', event.target.value))}>
-                  <option value="">Bisherige Auswahl beibehalten</option>
-                  {Object.entries(FEDERAL_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-                </select>
-              </label>
-              <small>Bei einer geänderten Adresse bitte auch das Bundesland prüfen. PLZ-Zuordnung: <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> (CC BY 4.0).</small>
-              {([
-                ['maklerProzent', 'Käuferprovision inkl. MwSt.', '%'],
-                ['kaufpreis', 'Kaufpreis', '€'],
-                ['wohnflaeche', 'Wohnfläche', 'm²'],
-                ['mietePM', 'Kaltmiete / Monat', '€'],
-                ['mietePA', 'Kaltmiete / Jahr', '€'],
-                ['anzahlEinheiten', 'Wohneinheiten', ''],
-                ['baujahr', 'Baujahr', ''],
-              ] as const).map(([field, label, unit]) => <label key={field} htmlFor={`import-${field}`}>{label}
-                <span className="expose-review-input"><input id={`import-${field}`} type="text" inputMode={field === 'baujahr' ? 'numeric' : 'decimal'} value={scanResult[field] ?? ''} placeholder="Bisherigen Wert beibehalten" onChange={event => setScanResult(previous => previous && editExposeReview(previous, field, event.target.value))} /><span>{unit}</span></span>
-              </label>)}
-              <small>Für eine provisionsfreie Immobilie 0 % eintragen. Manuelle Änderungen werden in den importierten Angaben als Nutzerkorrektur gekennzeichnet.</small>
-              {scanResult.commissionWarning && <p role="alert">{scanResult.commissionWarning}</p>}
-              {validateExposeReview(scanResult) && <p role="alert" className="expose-review-error">{validateExposeReview(scanResult)}</p>}
-            </div>
-
-            <div className="dialog-actions">
-              <button type="button" className="dialog-button dialog-button--secondary" onClick={() => setScanResult(null)}>
-                Abbrechen
-              </button>
-              <button type="button" className="dialog-button dialog-button--primary" onClick={applyScanResult} disabled={Boolean(validateExposeReview(scanResult))}>
-                Werte übernehmen
-              </button>
+            <div className="ic-dialog__panel">
+              <div className="ic-dialog__head">
+                <div>
+                  <h2 id="scan-result-title">Erkannte Werte prüfen</h2>
+                  <p>Korrigiere hier, was nicht stimmt. Erst mit „Werte übernehmen“ ändert sich die Rechnung. Leere Felder lassen den bisherigen Wert stehen.</p>
+                </div>
+              </div>
+              <div className="ic-review">
+                <div className="ic-field ic-field--optional ic-review__wide">
+                  <label className="ic-field__label" htmlFor="import-address">Straße / Objekt</label>
+                  <div className="ic-field__control">
+                    <input id="import-address" type="text" value={scanResult.address ?? ''} placeholder="Adresse ergänzen" onChange={event => setScanResult(previous => previous && editExposeReview(previous, 'address', event.target.value))} />
+                  </div>
+                </div>
+                <div className="ic-field ic-field--optional ic-review__wide">
+                  <label className="ic-field__label" htmlFor="import-state">Bundesland</label>
+                  <div className="ic-field__control ic-field__control--select">
+                    <select id="import-state" value={scanResult.bundesland ?? ''} onChange={event => setScanResult(previous => previous && editExposeReview(previous, 'bundesland', event.target.value))}>
+                      <option value="">Bisherige Auswahl beibehalten</option>
+                      {Object.entries(FEDERAL_STATE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                    </select>
+                    <IconChevronDown className="ic-field__chevron" size={16} stroke={ICON_STROKE} aria-hidden="true" />
+                  </div>
+                  <small className="ic-field__helper">Bei geänderter Adresse bitte auch das Bundesland prüfen. PLZ-Zuordnung: <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> (CC BY 4.0).</small>
+                </div>
+                {([
+                  ['kaufpreis', 'Kaufpreis', '€'],
+                  ['wohnflaeche', 'Wohnfläche', 'm²'],
+                  ['mietePM', 'Kaltmiete / Monat', '€'],
+                  ['mietePA', 'Kaltmiete / Jahr', '€'],
+                  ['maklerProzent', 'Käuferprovision inkl. MwSt.', '%'],
+                  ['anzahlEinheiten', 'Wohneinheiten', ''],
+                  ['baujahr', 'Baujahr', ''],
+                ] as const).map(([field, label, unit]) => (
+                  <div className="ic-field ic-field--optional" key={field}>
+                    <label className="ic-field__label" htmlFor={`import-${field}`}>{label}</label>
+                    <div className="ic-field__control">
+                      <input id={`import-${field}`} type="text" inputMode={field === 'baujahr' ? 'numeric' : 'decimal'} value={scanResult[field] ?? ''} placeholder="unverändert" onChange={event => setScanResult(previous => previous && editExposeReview(previous, field, event.target.value))} />
+                      {unit && <span className="ic-field__suffix" aria-hidden="true">{unit}</span>}
+                    </div>
+                  </div>
+                ))}
+                <p className="ic-dialog__note ic-review__wide">Für eine provisionsfreie Immobilie 0 % eintragen. Eigene Änderungen werden als Nutzerkorrektur gekennzeichnet.</p>
+                {scanResult.commissionWarning && <p role="alert" className="ic-result__warning ic-review__wide">{scanResult.commissionWarning}</p>}
+                {validateExposeReview(scanResult) && <p role="alert" className="ic-result__warning ic-review__wide">{validateExposeReview(scanResult)}</p>}
+              </div>
+              <div className="ic-dialog__actions">
+                <span className="ic-dialog__spacer" />
+                <button type="button" className="ic-btn ic-btn--ghost" onClick={() => setScanResult(null)}>
+                  Abbrechen
+                </button>
+                <button type="button" className="ic-btn ic-btn--primary" onClick={applyScanResult} disabled={Boolean(validateExposeReview(scanResult))}>
+                  Werte übernehmen
+                </button>
+              </div>
             </div>
           </div>
         </div>

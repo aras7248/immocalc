@@ -1,7 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
+import { BrandMark } from "@/components/immocalc/ui";
 import { ThemeToggle } from "@/context/ThemeContext";
 import { supabase } from "@/lib/supabase";
 
@@ -59,46 +59,26 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="auth-page">
-      <div className="auth-orb auth-orb--blue" aria-hidden="true" />
-      <div className="auth-orb auth-orb--green" aria-hidden="true" />
-
-      <section className="auth-card" aria-labelledby="login-title">
-        <div className="auth-card__accent" aria-hidden="true" />
-
-        <div className="auth-card__topline">
-          <span className="auth-badge">Sicherer Login</span>
+    <main className="ic-auth">
+      <section className="ic-auth__card" aria-labelledby="login-title">
+        <div className="ic-auth__top">
+          <div className="ic-brand">
+            <BrandMark size={36} />
+            <div className="ic-brand__text">
+              <strong>ImmoCalc</strong>
+              <span>von ImmoCow</span>
+            </div>
+          </div>
           <ThemeToggle compact />
         </div>
 
-        <div className="auth-brand" aria-label="ImmoCalc">
-          <Image
-            className="brand-logo brand-logo--light"
-            src="/brand/logo-icon.png"
-            alt="ImmoCalc"
-            width={112}
-            height={112}
-            priority
-          />
-          <Image
-            className="brand-logo brand-logo--dark"
-            src="/brand/logo-icon-white.png"
-            alt=""
-            width={112}
-            height={112}
-            priority
-          />
-          <span className="auth-product-name">ImmoCalc</span>
-        </div>
-
-        <header className="auth-heading">
-          <h1 id="login-title">Willkommen zurück</h1>
-          <p>Analysiere Immobilien, vergleiche Szenarien und sichere deine Kalkulationen in ImmoCalc.</p>
-          <p className="auth-account-hint">Dein bestehender ImmoCow-Zugang funktioniert auch hier.</p>
+        <header className="ic-auth__heading">
+          <h1 id="login-title">Anmelden</h1>
+          <p>Rechne Immobilien durch und sichere deine Kalkulationen. Dein ImmoCow-Zugang gilt auch hier.</p>
         </header>
 
-        <form className="auth-form" onSubmit={handleLogin} aria-busy={loading} noValidate>
-          <div className="auth-field">
+        <form className="ic-auth__form" onSubmit={handleLogin} aria-busy={loading} noValidate>
+          <div className="ic-auth__field">
             <label htmlFor="email">E-Mail-Adresse</label>
             <input
               id="email"
@@ -114,7 +94,7 @@ export default function LoginPage() {
             />
           </div>
 
-          <div className="auth-field">
+          <div className="ic-auth__field">
             <label htmlFor="password">Passwort</label>
             <input
               id="password"
@@ -130,22 +110,18 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <p className="auth-message auth-message--error" role="alert">
+            <p className="ic-result__warning" role="alert">
               {error}
             </p>
           )}
 
-          <button className="auth-submit" type="submit" disabled={loading}>
+          <button className="ic-btn ic-btn--primary ic-auth__submit" type="submit" disabled={loading}>
             {loading && <span className="spinner-small" aria-hidden="true" />}
             <span>{loading ? "Anmeldung läuft …" : "Anmelden"}</span>
           </button>
         </form>
 
-        <div className="auth-trust" aria-label="Sicherheitsmerkmale">
-          <span>DSGVO-Fokus</span>
-          <span>Sichere Cloud-Daten</span>
-          <span>Gemeinsames Kundenkonto</span>
-        </div>
+        <p className="ic-auth__note">Ein Konto für ImmoCalc und ImmoCow.</p>
       </section>
     </main>
   );

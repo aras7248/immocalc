@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import WebChoice from "./WebChoice";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./tokens.css";
@@ -13,6 +15,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  verification: { google: "TqhrbhR5DOlnyVolo9QclC0ogmExMmgWzNQ6-qhQ-ec" },
   title: "ImmoCalc | Immobilienanalyse",
   description: "Eigenständige App für Immobilienkalkulation, Deal-Analyse und Wertermittlung.",
   manifest: "/manifest.json",
@@ -56,6 +59,7 @@ export default function RootLayout({
             {children}
           </AuthProvider>
         </ThemeProvider>
+        {process.env.MARKETING_MONKEY_SITE_TOKEN ? <Suspense fallback={null}><WebChoice /></Suspense> : null}
       </body>
     </html>
   );

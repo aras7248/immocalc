@@ -1,0 +1,12 @@
+.box,.toggle{position:fixed;left:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:1001;background:#fff;color:#152e2b;border:1px solid #d5e0dc;box-shadow:0 6px 26px #102e261a;border-radius:16px;font:14px/1.48 system-ui,sans-serif;text-align:left;box-sizing:border-box}
+.box{width:min(394px,calc(100vw - 24px));padding:18px;max-height:70dvh;overflow:auto}
+.box strong{font-size:16px}.box p{margin:8px 0;color:#3e534f;font-size:14px}.box div{display:flex;gap:8px;margin-top:14px}
+.box button,.toggle{cursor:pointer;font:inherit}.box button{flex:1;padding:10px 6px;background:#15584c;border-radius:10px;border:0;color:white;font-weight:600}
+.box summary,.box a{cursor:pointer;text-decoration:underline;color:#15584c;font-size:13px}
+.toggle{font:12px system-ui,sans-serif;padding:6px 10px}.box button:hover{background:#0b453b}
+@media print{.toggle,.box{display:none}}
+
+.box label{display:block;color:#193936;font:600 14px/1.45 system-ui,sans-serif;margin:12px 0 6px}
+.box input[type=checkbox]{appearance:auto;width:17px;height:17px;vertical-align:middle;accent-color:#15584c;margin:0 6px 0 0}
+.box button:disabled{opacity:.5;cursor:default}.box details{margin-top:14px}.box p{overflow-wrap:anywhere;font-size:13px}
+.box select{background:#fff;color:#183531;padding:4px;border:1px solid #aebfba;border-radius:4px}
